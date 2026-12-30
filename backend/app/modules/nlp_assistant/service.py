@@ -7,18 +7,18 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.models import ChatMessage, DialogState, Meal, MealItem, User
+from app.core.models import ChatMessage, Conversation, Meal, MealItem, User
 from app.modules.ai_search.search import Problem, beam_search
 from app.modules.expert_system.knowledge_base import amount, base_facts, foods
-from app.modules.expert_system.nutrients import BENEFICIAL, BODY, NUTRIENTS
+from app.modules.expert_system.nutrients import BENEFICIAL, NUTRIENTS
 from app.modules.expert_system.rule_base import RULES
 from app.modules.nutrition.service import analyse_food, situation, user_facts
 from app.modules.reasoning.control import decide
 from app.modules.reasoning.engine import BackwardChainer
 from app.modules.recommendations.service import allowed_foods, infer, recommend
-from .understanding import QTY, normalise, parse_number, suggest, to_grams, understand
+from app.modules.qa_model.answer import answer, fix_entities, kind_of_question, label_answer, nutrient_subject, scene, nutrient_steps
+from .understanding import QTY, normalise, parse_number, to_grams, understand
 
-MIN_CONF = 0.38
 EDU = "This is general education, not a medical diagnosis or treatment."
 name = lambda f: foods()[f]["name"]
 nn = lambda n: NUTRIENTS[n]["name"] if n.startswith("vitamin") else NUTRIENTS[n]["name"].lower()
@@ -68,23 +68,9 @@ def food_benefits(u, s):
     return "\n".join(out)
 
 
-def nutrient_function(u, s):
-    n = u["nutrients"][0]; i = NUTRIENTS[n]
-    t = s["targets"].get(n)
-    best = top_sources(n, 3)
-    return (f"{i['name']} {i['function']}." + (f" Your daily {'limit' if i['kind'] == 'limit' else 'target'} is about {fmt(t, i['unit'])}." if t else "")
-            + (f" Good sources: {join(name(f).lower() for f in best)}." if i["kind"] == "benefit" else "") + f"\nReference: {i['source']}")
-
-
 def top_sources(n, k, allowed=None):
     ok = [f for f in foods() if ("is_a", f, "sweet") not in base_facts() and foods()[f]["group"] != "fast_food" and ("above_upper_limit", f, "vitamin_a") not in base_facts() and (allowed is None or f in allowed)]
     return sorted(ok, key=lambda f: -amount(foods()[f], n))[:k]
-
-
-def deficiency(u, s):
-    n = u["nutrients"][0]; i = NUTRIENTS[n]
-    return (f"{i['name']} {i['function']}. Too little over a long time {i['shortfall']}." + (f" Foods that supply it: {join(name(f).lower() for f in top_sources(n, 4))}." if i["kind"] == "benefit" else "")
-            + f"\n{EDU} Tiredness and similar signs have many causes, so see a health professional if you are worried. Only a test can confirm a deficiency.\nReference: {i['source']}")
 
 
 def foods_high_in(u, s):
@@ -121,7 +107,7 @@ def balanced_combo(u, s):
 def today_intake(u, s):
     d = s["summary"]
     if not d["meals"]:
-        return "You have not recorded any meal for this day yet. Tell me what you ate, for example: “I ate 2 eggs and a banana for breakfast”."
+        return "You have not recorded any meal for this day yet. "
     if u["nutrients"]:
         return "So far today:\n" + "\n".join(f"• {NUTRIENTS[n]['name']}: {fmt(d['totals'][n], NUTRIENTS[n]['unit'])}" + (f" of {fmt(d['targets'][n], NUTRIENTS[n]['unit'])} ({d['percent'][n]}%)" if n in d["targets"] else "") for n in u["nutrients"])
     low = [n for n in BENEFICIAL if d["percent"].get(n, 100) < 50]
@@ -145,12 +131,6 @@ def compare_foods(u, s):
     return "\n".join(L)
 
 
-def body_part(u, s):
-    b = u["body"][0]; title, text, ns = BODY[b]
-    ok = allowed_foods(infer(s))
-    return f"{title}: {text}\n" + "\n".join(f"• {NUTRIENTS[n]['name']}: found in {join(name(f).lower() for f in top_sources(n, 3, ok))}." for n in ns[:3] if NUTRIENTS[n]["kind"] == "benefit") + f"\n{EDU}"
-
-
 # ---------------------------------------------------------------- dialogue
 def entry(e):
     """One food in a pending meal, with the certainty of its name and of its amount."""
@@ -169,14 +149,14 @@ def advance_meal(db, user, day, st, trace):
     sit = dict(intent="log_meal", foods=[i["food_id"] for i in st["items"]], unknown_foods=st["unknown"], uncertain_foods=[i for i in st["items"] if i["name_certainty"] < .9], missing_quantity=[i for i in st["items"] if not i["grams"]])
     d = decide(sit); trace["control"] = d
     if d["action"] == "clarify_food":
-        w = st["unknown"][0]; sg = suggest(w); st["waiting"] = "food"
-        return f"I do not know the food “{w}”, so I will not guess its nutrients. " + (f"Did you mean {join([x['name'] for x in sg]) if len(sg) < 2 else ', '.join(x['name'] for x in sg[:-1]) + ' or ' + sg[-1]['name']}? " if sg else "") + "You can type another food name or skip it.", [x["name"] for x in sg] + ["Skip it"], st
+        w = st["unknown"][0]; st["waiting"] = "food"
+        return f"I do not know the food “{w}”, so I will not guess its nutrients. Please type another name for it, or type “skip”.", st
     if d["action"] == "confirm_food":
         i = sit["uncertain_foods"][0]; st["waiting"] = "confirm_name"
-        return f"You typed “{i['typed']}”. Did you mean {name(i['food_id'])}? (I am {i['name_certainty']:.0%} certain.)", ["Yes", "No"], st
+        return f"You typed “{i['typed']}”. Do you mean {name(i['food_id']).lower()}?", st
     if d["action"] == "ask_quantity":
-        i = sit["missing_quantity"][0]; fd = foods()[i["food_id"]]; st["waiting"] = "quantity"
-        return f"How much {name(i['food_id']).lower()} did you eat? You can answer in grams, cups or pieces. A typical serving is {fd['serving_label']} ({fd['serving_g']:g} g).", ["1 serving", "2 servings", "I'm not sure"], st
+        i = sit["missing_quantity"][0]; st["waiting"] = "quantity"
+        return f"How much {name(i['food_id']).lower()} did you eat? You can answer in grams, cups or pieces.", st
     if d["action"] == "record_meal":
         m = save_meal(db, user, day, st["meal"], st["items"])
         tot = {n: sum(amount(foods()[i["food_id"]], n, i["grams"]) for i in st["items"]) for n in ("kcal", "protein", "carbs", "fat")}
@@ -187,8 +167,8 @@ def advance_meal(db, user, day, st, trace):
             lo, hi = tot["kcal"] - .5 * sum(amount(foods()[i["food_id"]], "kcal", i["grams"]) for i in est), tot["kcal"] + .5 * sum(amount(foods()[i["food_id"]], "kcal", i["grams"]) for i in est)
             txt += f" The amount of {join(name(i['food_id']).lower() for i in est)} is assumed, so the real total may be {lo:.0f} to {hi:.0f} kcal."
         trace["meal_id"] = m.id
-        return txt, ["What nutrients did I consume today?", "What should I eat next?"], None
-    return "Which food did you eat?", [], None
+        return txt, None
+    return "Which food did you eat?", None
 
 
 def continue_dialog(st, message, u):
@@ -226,126 +206,120 @@ def continue_dialog(st, message, u):
     return None
 
 
-NEEDS_FOOD = {"nutrients_in_food", "food_benefits", "compare_foods"}
-NEEDS_NUTRIENT = {"nutrient_function", "deficiency", "foods_high_in"}
-SIMPLE = dict(nutrients_in_food=nutrients_in_food, food_benefits=food_benefits, nutrient_function=nutrient_function, deficiency=deficiency, foods_high_in=foods_high_in,
-              balanced_combo=balanced_combo, today_intake=today_intake, compare_foods=compare_foods, body_part=body_part)
-HELP = ("I can explain foods and nutrients, compare foods, record what you eat, sum up your day, suggest foods and make a meal plan. Try one of the examples below.",
-        ["What nutrients are found in bananas?", "I ate 2 eggs and a cup of rice for lunch", "Which foods are high in iron?", "Make a meal plan"])
-
-
-def repair_intent(u):
-    """The words found in the message can rule an intent out, e.g. comparing needs two foods."""
-    i, f, n, b = u["intent"], u["foods"], u["nutrients"], u["body"]
-    if i == "compare_foods" and len(f) == 1:
-        return "nutrients_in_food" if n else "food_benefits"
-    if i in NEEDS_NUTRIENT and not n and f:
-        return "food_benefits" if i != "foods_high_in" else "nutrients_in_food"
-    if i in NEEDS_NUTRIENT and not n and b:
-        return "body_part"
-    if i in ("nutrients_in_food", "food_benefits") and not f:
-        return "nutrient_function" if n else "body_part" if b else i
-    if i == "body_part" and not b:
-        return "foods_high_in" if n else "recommend"
-    return i
-
-
 ALLERGY_NOTE = "\nI do not know your allergies or diet here, so leave out anything you must avoid."
+OFFER = "Would you like me to explain the 3D view with my voice and show how this works in the body?"
+YES = re.compile(r"^(yes|yeah|yep|yea|sure|ok|okay|please|go ahead|of course|explain( it)?|show me|do it|y|oui|yego|ndiyo)\b", re.I)
+NO = re.compile(r"^(no|nope|not now|no thanks|later|n|non|oya|hapana)\b", re.I)
+HELP = "Ask me about carrots, bananas, salmon, milk or kidney beans, about any nutrient, or about a part of the body. I answer in writing and show it on the 3D body. I can also record what you eat and plan your meals."
 
 
-def body_focus(u, intent):
-    """The body part an answer is about, so that the 3D body can show it."""
-    if intent not in SIMPLE or intent in ("today_intake", "compare_foods", "balanced_combo"):
-        return None
-    if u["body"]:
-        return u["body"][0]
-    if u["nutrients"]:
-        return next(iter(NUTRIENTS[u["nutrients"][0]]["body"]), None)
-    if u["foods"]:
-        return next((b["body"][0] for b in analyse_food(u["foods"][0])["benefits"] if b["body"]), None)
-    return None
+def make_answer(label, u, s, user, db, day, simple, trace):
+    """Everything except recording a meal. Returns (text, scene, extra)."""
+    if label == "greeting":
+        return f"Hello {user.name.split()[0]}! How can I help you today?", None, {}
+    if label == "thanks":
+        return "You're welcome!", None, {}
+    if label == "help":
+        return HELP, None, {}
+    if label == "today_intake":
+        ns = [n for n in (u["nutrients"] or ["kcal", "protein", "carbs", "fat", "fiber"]) if s["summary"]["totals"].get(n)]
+        steps = [x for n in ns for x in nutrient_steps(n, False, False, 2)]
+        return today_intake(u, s), scene("How today's nutrients work in your body", steps, nutrient_subject(ns[0])) if ns else None, {}
+    if label == "compare_foods" and len(u["foods"]) > 1:
+        ns = u["nutrients"] or ["protein", "fiber", "iron", "calcium"]
+        return compare_foods(u, s), scene("Where these nutrients work", [x for n in ns for x in nutrient_steps(n, False, False, 2)], nutrient_subject(ns[0])), dict(foods=u["foods"][:3])
+    if label == "balanced_combo":
+        t, e = balanced_combo(u, s)
+        return t, None, e
+    if label == "recommend":
+        r = recommend(s, 4)
+        text = "Based on " + (f"your intake ({r['basis']}) and your goal" if r["basis"] != "none" else "your goal") + ", these foods fit you:\n" + "\n".join(f"• {i['name']}: {join(n['name'].lower() if not n['name'].startswith('Vitamin') else n['name'] for n in i['nutrients'][:2])} ({i['nutrients'][0]['dv_percent']}% DV of {i['nutrients'][0]['name']})" for i in r["items"])
+        extra = {}
+        if r["items"]:
+            text += f"\nWhy {r['items'][0]['name'].lower()}? " + " ".join(x["text"] for x in r["items"][0]["reasons"][:3])
+            extra = dict(foods=[i["food_id"] for i in r["items"]], reasoning=dict(type="forward chaining", steps=[f"{x['rule']}: {x['text']}" for x in r["items"][0]["reasons"]]))
+        return text + (ALLERGY_NOTE if simple else ""), None, extra
+    text, sc = answer("overview" if label == "compare_foods" else label, u, s)
+    if text is None:
+        return "Please name the food, the nutrient or the part of the body you are asking about.", None, {}
+    return text, sc, dict(foods=u["foods"][:3])
 
 
-def respond(db: Session, user: User, message: str, day: date, hour: int | None = None, simple: bool = False) -> dict:
-    u = understand(message)
+def plan_answer(db, user, day, s, simple):
+    from app.modules.meal_planning.service import create_plan, plan_view
+    v = plan_view(create_plan(db, user, day, use_pantry=len(s["pantry"]) >= 8), s["targets"])
+    p = s["profile"]; known = all(p[k] for k in ("sex", "age", "height_cm", "weight_kg"))
+    text = f"Here is a plan for the day (score {v['evaluation']['score']}/100):\n" + "\n".join(f"• {m['meal_type'].capitalize()}: {join(i['name'].lower() for i in m['items'])}" for m in v["meals"])
+    if not simple:
+        return text + "\nThese meals are only planned. Confirm each one on the Meal planner page after you eat it.", dict(open="planner", plan_id=v["id"])
+    return text + ("" if known else "\nIt uses general adult targets of 2,000 kcal.") + "\nThis is only a plan. Tell me when you have eaten a meal, and I will record it." + ALLERGY_NOTE, dict(foods=list(dict.fromkeys(i["food_id"] for m in v["meals"] for i in m["items"])))
+
+
+def respond(db: Session, user: User, message: str, day: date, hour: int | None = None, simple: bool = False, conv: Conversation | None = None) -> dict:
+    u = fix_entities(understand(message))
     s = situation(db, user, day)
-    row = db.get(DialogState, user.id) or DialogState(user_id=user.id, state={})
-    db.add(row)
-    trace = dict(understood=dict(intent=u["intent"], confidence=u["confidence"], alternatives=u["alternatives"], shape=u["shape"],
-                                 entities=[dict(type=e["type"], id=e["id"], text=e["text"], certainty=e["certainty"], grams=e.get("grams")) for e in u["entities"]], unknown=u["unknown_foods"]))
-    text, chips, state, extra = None, [], {}, {}
-    pending = row.state or {}
-    if pending.get("waiting") and not u["safety"] and not u["emergency"]:
+    if conv is None:
+        conv = Conversation(user_id=user.id, title=re.sub(r"\s+", " ", message)[:60], state={})
+        db.add(conv); db.flush()
+    memory = conv.state or {}
+    pending, context = memory.get("pending") or {}, memory.get("context") or {}
+    trace, extra, text, waiting, sc = {}, {}, None, None, None
+    urgent = u["safety"] or u["emergency"]
+    label, conf, ranked, why = kind_of_question(u, context) if not urgent else ("safety", 1.0, [], "safety words")
+    trace["understood"] = dict(intent=label, confidence=conf, decided_by=why, alternatives=[dict(intent=l, confidence=c) for l, c in ranked],
+                               entities=[dict(type=e["type"], id=e["id"], text=e["text"], certainty=e["certainty"], grams=e.get("grams")) for e in u["entities"]], unknown=u["unknown_foods"] if label == "log_meal" else [])
+
+    if pending.get("waiting") == "explain" and not urgent and len(message.split()) <= 7 and not (u["foods"] or u["nutrients"] or u["body"]):
+        if YES.match(message.strip()):
+            text, extra = "I am explaining it in the 3D view now. You can pause or stop me there.", dict(explain=True, scene=pending["scene"])
+            trace["control"] = dict(action="explain_scene", reason="The user agreed to the 3D explanation.")
+        elif NO.match(message.strip()):
+            text, trace["control"] = "OK. Ask me anything else when you are ready.", dict(action="skip_explanation", reason="The user declined the 3D explanation.")
+    elif pending.get("waiting") and pending["waiting"] != "explain" and not urgent:
         r = continue_dialog({**pending, "items": [dict(i) for i in pending["items"]], "unknown": list(pending["unknown"])}, message, u)
         if r and r[0] == "cancel":
             text, trace["control"] = "OK, I did not record anything.", dict(action="cancel", reason="The user cancelled.")
         elif r:
             trace["understood"]["used_as"] = f"answer to the question about {pending['waiting'].replace('_', ' ')}"
-            text, chips, st = advance_meal(db, user, date.fromisoformat(pending["day"]), r[0], trace) if r[0]["items"] or r[0]["unknown"] else ("OK, nothing was recorded.", [], None)
-            state = st or {}
+            text, waiting = advance_meal(db, user, date.fromisoformat(pending["day"]), r[0], trace) if r[0]["items"] or r[0]["unknown"] else ("OK, nothing was recorded.", None)
+
+    if text is None and (pasted := label_answer(message)) and not urgent:
+        text, sc = pasted
+        trace["understood"]["intent"] = "nutrition_values"; trace["control"] = dict(action="answer_question", reason="The message lists nutrition values with their targets.")
     if text is None:
-        intent = repair_intent(u)
-        if intent != u["intent"]:
-            trace["understood"]["repaired_to"] = intent
-        p = s["profile"]
-        known = all(p[k] for k in ("sex", "age", "height_cm", "weight_kg"))
-        d = decide(dict(intent=intent, intent_confidence=u["confidence"], min_confidence=MIN_CONF, safety=u["safety"] or u["emergency"], foods=u["foods"], nutrients=u["nutrients"],
-                        needs_food=intent in NEEDS_FOOD, needs_nutrient=intent in NEEDS_NUTRIENT, unknown_foods=u["unknown_foods"] if intent == "log_meal" else [],
-                        profile_complete=known or simple))
+        p = s["profile"]; known = all(p[k] for k in ("sex", "age", "height_cm", "weight_kg"))
+        d = decide(dict(intent=label, intent_confidence=1, safety=urgent, foods=u["foods"], nutrients=u["nutrients"], unknown_foods=u["unknown_foods"] if label == "log_meal" else [], profile_complete=known or simple))
         trace["control"], a = d, d["action"]
         if a == "give_safety_support":
             text = ("This sounds like it could be an emergency. Please contact your local emergency number or go to the nearest hospital now." if u["emergency"] and not u["safety"] else
                     "I'm sorry you are going through this. It sounds really hard, and you deserve support from a person who can help. Please talk to a doctor, a counsellor or someone you trust today. If you are in danger right now, contact your local emergency number.")
         elif a == "refer_to_professional":
             text = "I cannot diagnose or treat an illness, and no single food cures a disease. Please ask a doctor or a registered dietitian, and do not change prescribed medicine without them. I can explain what a food or nutrient normally does in the body."
-            chips = [f"What are the benefits of {name(f).lower()}?" for f in u["foods"][:1]]
-        elif intent == "log_meal" and a != "clarify_intent":
+        elif label == "log_meal":
             if not u["foods"] and not u["unknown_foods"]:
-                text = "Which food did you eat, and how much? For example: “I ate 150 g of beans”."
+                text = "Which food did you eat, and how much?"
             else:
                 st = dict(items=[entry(e) for e in u["entities"] if e["type"] == "food"], unknown=u["unknown_foods"], meal=u["meal"] or guess_meal(hour), day=day.isoformat())
-                text, chips, st = advance_meal(db, user, day, st, trace); state = st or {}
-        elif a == "clarify_intent" or intent == "other":
-            text, chips = "I am not sure what you mean. I only cover food and nutrition. " + HELP[0], HELP[1]
+                text, waiting = advance_meal(db, user, day, st, trace)
         elif a == "request_profile":
             text, extra = "To make a personal plan I need your age, sex, height and weight. Please fill in your profile first.", dict(open="profile")
         elif a == "generate_plan":
-            from app.modules.meal_planning.service import create_plan, plan_view
-            v = plan_view(create_plan(db, user, day, use_pantry=len(s["pantry"]) >= 8), s["targets"])
-            text = f"Here is a plan for the day (score {v['evaluation']['score']}/100):\n" + "\n".join(f"• {m['meal_type'].capitalize()}: {join(i['name'].lower() for i in m['items'])}" for m in v["meals"]) + "\nThese meals are only planned. Confirm each one on the Meal planner page after you eat it."
-            extra = dict(open="planner", plan_id=v["id"])
-            if simple:
-                text = text.split("\nThese meals")[0] + ("" if known else "\nIt uses general adult targets of 2,000 kcal.") + "\nThis is only a plan. When you eat a meal, tell me here, for example: “I ate 2 eggs”." + ALLERGY_NOTE
-                extra = dict(foods=list(dict.fromkeys(i["food_id"] for m in v["meals"] for i in m["items"])))
-        elif a == "recommend_foods":
-            r = recommend(s, 4)
-            text = "Based on " + (f"your intake ({r['basis']}) and your goal" if r["basis"] != "none" else "your goal") + ", I suggest:\n" + "\n".join(f"• {i['name']}: {join(n['name'].lower() if not n['name'].startswith('Vitamin') else n['name'] for n in i['nutrients'][:2])} ({i['nutrients'][0]['dv_percent']}% DV of {i['nutrients'][0]['name']})" for i in r["items"])
-            if r["items"]:
-                text += f"\nWhy {r['items'][0]['name'].lower()}? " + " ".join(x["text"] for x in r["items"][0]["reasons"][:3])
-                extra = dict(foods=[i["food_id"] for i in r["items"]], reasoning=dict(type="forward chaining", steps=[f"{x['rule']}: {x['text']}" for x in r["items"][0]["reasons"]]))
-            if simple:
-                text += ALLERGY_NOTE
-        elif a == "ask_food":
-            text = "Which food do you mean? Please write the question again with a food name, for example banana, beans, rice or spinach."
-            chips = ["What nutrients are found in bananas?", "What are the benefits of eating beans?"]
-        elif a == "ask_nutrient":
-            text, chips = "Which nutrient do you mean? For example protein, iron, calcium or vitamin C.", ["What does iron do?", "Which foods are high in protein?"]
-        elif intent == "greeting":
-            text, chips = f"Hello {user.name.split()[0]}! " + HELP[0], HELP[1]
-        elif intent == "thanks":
-            text = "You're welcome!"
-        elif intent == "help":
-            text, chips = HELP
+            text, extra = plan_answer(db, user, day, s, simple)
         else:
-            r = SIMPLE[intent](u, s)
-            text, extra = r if isinstance(r, tuple) else (r, {})
-            extra.setdefault("foods", u["foods"][:4])
-            extra["body_part"] = body_focus(u, intent)
-            fuzzy = [e for e in u["entities"] if e["certainty"] < .9]
-            if fuzzy:
+            text, sc, extra = make_answer(label, u, s, user, db, day, simple, trace)
+            fuzzy = [e for e in u["entities"] if e["certainty"] < .9 and e["type"] != "body"]
+            if fuzzy and label not in ("greeting", "thanks", "help", "other"):
                 text = f"I read “{fuzzy[0]['text']}” as {name(fuzzy[0]['id']).lower() if fuzzy[0]['type'] == 'food' else nn(fuzzy[0]['id'])}.\n" + text
-    row.state = state
-    meta = dict(trace=trace, chips=chips, **extra)
-    db.add_all([ChatMessage(user_id=user.id, role="user", text=message), msg := ChatMessage(user_id=user.id, role="assistant", text=text, meta=meta)])
+
+    new = {k: v[:3] for k, v in (("foods", u["foods"]), ("nutrients", u["nutrients"]), ("body", u["body"])) if v}
+    if sc:
+        extra.update(scene=sc, ask=OFFER)
+        waiting = dict(waiting="explain", scene=sc)
+    if memory.get("small_talk") and label not in ("greeting", "thanks", "help"):
+        conv.title = re.sub(r"\s+", " ", message)[:60]  # a chat that began with "hello" is named after its first real question
+    conv.state = dict(small_talk=label in ("greeting", "help") and memory.get("small_talk", True), pending=waiting, context=new if new.get("foods") or new.get("nutrients") else {**context, **new})
+    conv.updated_at = datetime.now()
+    meta = dict(trace=trace, **extra)
+    db.add_all([ChatMessage(user_id=user.id, conversation_id=conv.id, role="user", text=message), msg := ChatMessage(user_id=user.id, conversation_id=conv.id, role="assistant", text=text, meta=meta)])
     db.commit()
-    return dict(id=msg.id, text=text, **meta)
+    return dict(id=msg.id, conversation_id=conv.id, title=conv.title, text=text, **meta)

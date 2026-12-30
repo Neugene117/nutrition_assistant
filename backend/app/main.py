@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app.core import models
 from app.core.config import CORS_ORIGINS, FRONTEND_DIST
@@ -20,6 +20,7 @@ from app.modules.image_recognition.routes import router as images
 from app.modules.meal_planning.routes import router as plans
 from app.modules.nlp_assistant.routes import router as assistant
 from app.modules.nlp_assistant.understanding import model
+from app.modules.qa_model.model import classify
 from app.modules.nutrition.routes import router as nutrition
 from app.modules.recommendations.routes import router as recommendations
 from app.modules.reports.routes import router as reports
@@ -40,11 +41,25 @@ def seed():
         db.commit()
 
 
+def upgrade():
+    """Databases made before saved conversations existed: adds the column and puts each user's old messages in one conversation."""
+    if "conversation_id" in {c["name"] for c in inspect(engine).get_columns("chat_messages")}:
+        return
+    with engine.begin() as c:
+        c.execute(text("ALTER TABLE chat_messages ADD COLUMN conversation_id INTEGER NULL" + (" , ADD INDEX ix_chat_messages_conversation_id (conversation_id), ADD FOREIGN KEY (conversation_id) REFERENCES conversations (id) ON DELETE CASCADE" if engine.dialect.name == "mysql" else "")))
+        for (uid,) in c.execute(text("SELECT DISTINCT user_id FROM chat_messages")).all():
+            first = c.execute(text("SELECT text FROM chat_messages WHERE user_id = :u ORDER BY id LIMIT 1"), dict(u=uid)).scalar()
+            cid = c.execute(models.Conversation.__table__.insert().values(user_id=uid, title=first[:60], state={})).inserted_primary_key[0]
+            c.execute(text("UPDATE chat_messages SET conversation_id = :c WHERE user_id = :u"), dict(c=cid, u=uid))
+
+
 @asynccontextmanager
 async def lifespan(_):
     Base.metadata.create_all(engine)
+    upgrade()
     seed()
-    model()  # train the intent classifier now (under a second) so the first chat message is fast
+    model()  # prepare both language models now so the first chat message is fast
+    classify("hello", [])
     yield
 
 

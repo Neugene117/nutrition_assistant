@@ -1,0 +1,1 @@
+import{$ as e,t}from"./index-ByxF_ZvH.js";var n=e();function r(){return n.jsx(t,{full:!0})}export{r as default};

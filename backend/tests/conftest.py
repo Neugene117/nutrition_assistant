@@ -24,7 +24,7 @@ def client():
 
 class Api:
     def __init__(self, c, token, email):
-        self.c, self.h, self.email = c, {"Authorization": f"Bearer {token}"}, email
+        self.c, self.h, self.email, self.chat = c, {"Authorization": f"Bearer {token}"}, email, None
 
     def __getattr__(self, verb):
         def call(url, **kw):
@@ -32,9 +32,11 @@ class Api:
             return r
         return call
 
-    def say(self, text):
-        r = self.post("/assistant/chat", json={"text": text, "day": date.today().isoformat(), "hour": 12})
+    def say(self, text, new=False, **more):
+        """Continues the open conversation, or starts a new one."""
+        r = self.post("/assistant/chat", json={"text": text, "day": date.today().isoformat(), "hour": 12, "conversation_id": None if new else self.chat, **more})
         assert r.status_code == 200, r.text
+        self.chat = r.json()["conversation_id"]
         return r.json()
 
 

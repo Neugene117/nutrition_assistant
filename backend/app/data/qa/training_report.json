@@ -1,0 +1,14 @@
+{
+ "kinds": 49,
+ "training_questions": 2912,
+ "tuning_questions": 145,
+ "tuning_accuracy": 0.966,
+ "test_questions": 89,
+ "test_accuracy": 0.899,
+ "network": [
+  773,
+  128,
+  49
+ ],
+ "encoder": "all-MiniLM-L6-v2 (8-bit)"
+}

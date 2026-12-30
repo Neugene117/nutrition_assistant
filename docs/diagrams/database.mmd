@@ -3,8 +3,8 @@ erDiagram
   users ||--o{ meals : eats
   users ||--o{ plans : makes
   users ||--o{ pantry_items : owns
-  users ||--o{ chat_messages : writes
-  users ||--o| dialog_states : has
+  users ||--o{ conversations : has
+  conversations ||--o{ chat_messages : contains
   meals ||--|{ meal_items : contains
   plans ||--|{ plan_meals : contains
   plan_meals |o--o| meals : "becomes when confirmed"
@@ -20,6 +20,16 @@ erDiagram
     string goal
     string diet
     json avoid_tags }
+  conversations { int id PK
+    int user_id FK
+    string title
+    json state
+    datetime updated_at }
+  chat_messages { int id PK
+    int conversation_id FK
+    string role
+    text text
+    json meta }
   meals { int id PK
     int user_id FK
     date day

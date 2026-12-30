@@ -65,7 +65,7 @@ The React frontend and the Python backend are separate programs that communicate
 | Frontend | React (JavaScript), Tailwind CSS, Three.js, React Three Fiber |
 | Backend | Python, FastAPI, SQLAlchemy |
 | Database | MySQL (MariaDB in XAMPP) |
-| AI | Own implementations of search, reasoning, planning and robotics; scikit-learn for intent classification; MobileNetV2 with ONNX Runtime for photos |
+| AI | Own implementations of search, reasoning, planning and robotics; scikit-learn for intent classification; a neural network trained for this project for nutrition questions; MobileNetV2 with ONNX Runtime for photos |
 
 ## 6. Database design
 
@@ -107,7 +107,7 @@ All paths are inside `backend/app/modules/`.
 | J. Planning and acting | Plan, confirm, replace missing food | `meal_planning/service.py` | Meal planner |
 | K. Communicating | Dialogue with memory of open questions | `nlp_assistant/service.py` | AI assistant |
 | L. Perceiving | Text, amounts and photos | `image_recognition/vision.py` | Food explorer |
-| M. NLP | Intent classifier, food name recognition | `nlp_assistant/understanding.py` | AI assistant |
+| M. NLP | Trained question model, intent classifier, food name recognition | `nlp_assistant/understanding.py` | AI assistant |
 | N. Robotics | Sensing, path planning, replanning | `robotics/simulation.py` | Kitchen robot |
 
 ### 10.2 Symbolic knowledge
@@ -160,7 +160,7 @@ A STRIPS planner then orders the kitchen actions. For example, `cook(egg)` needs
 
 ### 10.9 Natural language processing
 
-Names of foods, nutrients and body parts are found by longest match, then by fuzzy matching for spelling errors. They are replaced by placeholders, so "nutrients in banana" and "nutrients in rice" have the same shape. TF-IDF features of words and characters feed a logistic regression classifier with 17 intents, trained on 229 example sentences. Answers are composed from the knowledge base, so numbers cannot be invented.
+Names of foods, nutrients and body parts are found by longest match, then by fuzzy matching for spelling errors. They are replaced by placeholders, so "nutrients in banana" and "nutrients in rice" have the same shape. TF-IDF features of words and characters feed a logistic regression classifier with 17 intents, trained on 229 example sentences. Answers are composed from the knowledge base, so numbers cannot be invented. Questions about nutrition go to a second model trained for this project. A small language model (MiniLM) turns the sentence into 384 numbers, once as typed and once with names replaced, and a neural network with one hidden layer of 128 units chooses one of 49 kinds of question. It was trained on 2,912 example questions. The answer then comes from a knowledge base with 29 topics for each of five foods (carrot, banana, salmon, milk and kidney beans) and with the role, benefits, excess and deficiency of 21 nutrients. If the model is unsure or the topic is unknown, the assistant says so.
 
 ### 10.10 Image perception
 
@@ -172,11 +172,11 @@ The kitchen is a 14 by 10 grid. The robot knows the furniture but not the extra 
 
 ## 11. Implementation
 
-The backend has 13 feature modules and one AI demonstration module, with a separate file for each algorithm. Normal users see one screen after login: the question chat, with the 3D body beside it. The body highlights the part an answer is about, and clicking a part asks a question about it. The full version at the address `/lecturer` has nine pages and is used for the demonstration. The interactive body uses real anatomical scans reduced from about 1.3 GB to 8 MB, so an ordinary laptop can show them. Each of the 83 foods has a 3D model: free ready-made models where available, and models built from simple shapes for foods such as avocado, cassava and beans.
+The backend has 13 feature modules and one AI demonstration module, with a separate file for each algorithm. Normal users see one screen after login: their saved conversations, the chat and the 3D body. The body starts as a plain glass figure. An answer brings the parts it is about into view, all together: for bones and muscles, one side shows the muscles and the other the skeleton. The assistant then asks whether to explain the view. If the user agrees, it speaks and shows each effect with an animation, such as the heartbeat, breathing, muscle contraction and nutrients travelling in the blood. The full version at the address `/lecturer` has nine pages and is used for the demonstration. The body uses real anatomical scans reduced to about 10 MB, with a lighter set for computers without a graphics card. Each of the 83 foods has a 3D model: free ready-made models where available, and models built from simple shapes for foods such as avocado, cassava and beans.
 
-![Figure 9. 3D body, organs layer](images/body.jpg)
+![Figure 9. Muscles and skeleton shown together](images/body.jpg)
 
-![Figure 10. Selecting the heart](images/heart.jpg)
+![Figure 10. The heart during the voice explanation](images/heart.jpg)
 
 ![Figure 11. Food explorer](images/food.jpg)
 
@@ -192,7 +192,7 @@ The backend has 13 feature modules and one AI demonstration module, with a separ
 
 ### 12.1 Method
 
-There are 247 automated tests, run against a real MySQL-compatible database (MariaDB 10.4), and a 32-step browser test that uses the application like a user. The script `backend/evaluate.py` reproduces every number in this chapter. Times were measured on a two-core server without a graphics card and will differ on other computers.
+There are 298 automated tests, run against a real MySQL-compatible database (MariaDB 10.4), and two browser tests with 51 checks that use the application like a user. The script `backend/evaluate.py` reproduces every number in this chapter. Times were measured on a two-core server without a graphics card and will differ on other computers.
 
 ### 12.2 Accuracy of nutrition data
 
@@ -219,6 +219,7 @@ Each row is the average of 20 random problems.
 | Planning | 112 plans for 7 goals, 4 people and 4 diets | Average score 92.9/100, lowest 85; energy 87 to 103% of target; all meals complete |
 | Classical planning | 448 action plans | 448 valid when executed step by step |
 | NLP intent | 72 new questions | 71 correct (98.6%) |
+| Question model | 89 new questions, 49 kinds | 80 correct (89.9%) |
 | NLP food and amount | 14 sentences | 14 correct |
 | Vision | 18 photos (16 foods, 2 without food) | 18 correct |
 | Robot | 200 random kitchens, 600 foods | 577 delivered, 23 correctly reported as unreachable, 0 collisions, 144 replans |
@@ -245,6 +246,9 @@ Testing changed the program. These errors were found and fixed:
 **Limitations**
 
 - The NLP test questions were written by the developers. Real users will phrase questions in ways the classifier has not met, so accuracy in use will probably be lower.
+- The question model chose the right kind of question in 89.9% of 89 new questions, so about one question in ten may be answered on a neighbouring topic.
+- Only five foods have in-depth knowledge. The other foods have USDA values and general effects.
+- The arteries and veins of the arms, legs and head are drawn along the bones, because the scans contain only those of the trunk.
 - The photos come from ImageNet, the collection the vision model was trained on, so 18/18 is optimistic. The model knows 21 foods and does not know dishes such as ugali.
 - The 83 foods are from a US database. Local varieties and recipes can differ.
 - Requirements are for healthy adults. Pregnancy, breastfeeding and illness are not covered.
@@ -269,4 +273,6 @@ Recommended next steps are to add local foods and recipes from regional food tab
 7. Shortliffe EH, Buchanan BG. A model of inexact reasoning in medicine. *Mathematical Biosciences*, 1975.
 8. Sandler M, et al. MobileNetV2: Inverted residuals and linear bottlenecks. *CVPR*, 2018.
 9. Mitsuhashi N, et al. BodyParts3D: 3D structure database for anatomical concepts. *Nucleic Acids Research*, 2009.
-10. Russell S, Norvig P. *Artificial Intelligence: A Modern Approach*. 4th edition, 2020.
+10. Browne K, et al. Human Reference Atlas, 3D Reference Object Library. HuBMAP. <https://humanatlas.io/3d-reference-library>
+11. Reimers N, Gurevych I. Sentence-BERT: Sentence embeddings using Siamese BERT-networks. *EMNLP*, 2019.
+12. Russell S, Norvig P. *Artificial Intelligence: A Modern Approach*. 4th edition, 2020.

@@ -8,7 +8,7 @@ USE `nutrition`;
 
 -- MariaDB dump 10.19  Distrib 10.4.32-MariaDB, for Win64 (AMD64)
 --
--- Host: 127.0.0.1    Database: nutrition
+-- Host: localhost    Database: nutrition
 -- ------------------------------------------------------
 -- Server version	10.4.32-MariaDB
 
@@ -32,13 +32,16 @@ USE `nutrition`;
 CREATE TABLE `chat_messages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
+  `conversation_id` int(11) DEFAULT NULL,
   `role` varchar(10) NOT NULL,
   `text` text NOT NULL,
   `meta` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`meta`)),
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `ix_chat_messages_user_id` (`user_id`),
-  CONSTRAINT `chat_messages_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+  KEY `ix_chat_messages_conversation_id` (`conversation_id`),
+  CONSTRAINT `chat_messages_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chat_messages_ibfk_2` FOREIGN KEY (`conversation_id`) REFERENCES `conversations` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -53,27 +56,32 @@ LOCK TABLES `chat_messages` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `dialog_states`
+-- Table structure for table `conversations`
 --
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `dialog_states` (
+CREATE TABLE `conversations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
+  `title` varchar(80) NOT NULL,
   `state` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`state`)),
-  PRIMARY KEY (`user_id`),
-  CONSTRAINT `dialog_states_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `ix_conversations_user_id` (`user_id`),
+  CONSTRAINT `conversations_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `dialog_states`
+-- Dumping data for table `conversations`
 --
--- ORDER BY:  `user_id`
+-- ORDER BY:  `id`
 
-LOCK TABLES `dialog_states` WRITE;
-/*!40000 ALTER TABLE `dialog_states` DISABLE KEYS */;
-/*!40000 ALTER TABLE `dialog_states` ENABLE KEYS */;
+LOCK TABLES `conversations` WRITE;
+/*!40000 ALTER TABLE `conversations` DISABLE KEYS */;
+/*!40000 ALTER TABLE `conversations` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

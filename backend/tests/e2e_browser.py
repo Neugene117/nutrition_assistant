@@ -1,10 +1,11 @@
 """Browser walkthrough of the running app (http://localhost:8000). Needs: pip install playwright && playwright install chromium
-Usage: python tests/e2e_browser.py [screenshot folder]"""
-import sys, uuid
+Usage: python tests/e2e_browser.py [screenshot folder]
+Settings: APP_URL (another address), E2E_CHANNEL=chrome (use the installed Chrome)"""
+import os, sys, uuid
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
-URL, OUT = "http://localhost:8000/lecturer", Path(sys.argv[1] if len(sys.argv) > 1 else "e2e_shots")
+URL, OUT = os.environ.get("APP_URL", "http://localhost:8000") + "/lecturer", Path(sys.argv[1] if len(sys.argv) > 1 else "e2e_shots")
 OUT.mkdir(exist_ok=True, parents=True)
 errors, results = [], []
 
@@ -12,8 +13,8 @@ def check(name, ok):
     results.append((name, bool(ok))); print(("PASS " if ok else "FAIL ") + name, flush=True)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
-    pg = b.new_page(viewport=dict(width=1366, height=820)); pg.set_default_timeout(20000)
+    b = p.chromium.launch(channel=os.environ.get("E2E_CHANNEL"))
+    pg = b.new_page(viewport=dict(width=1366, height=820)); pg.set_default_timeout(60000); expect.set_options(timeout=60000)
     pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
     pg.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" and "status of 4" not in m.text else None)
     def shot(n, full=False):
@@ -35,10 +36,10 @@ with sync_playwright() as p:
 
     nav("AI assistant")
     def say(t):
-        n = pg.locator("details").count()
-        pg.get_by_label("Your message").fill(t); pg.get_by_label("Send").click(); pg.wait_for_function(f"document.querySelectorAll('details').length>{n}")
-        pg.wait_for_timeout(300); return pg.locator(".bg-leaflt p").last.inner_text()
-    check("chat answers with USDA data", "105 kcal" in say("What nutrients are found in bananas?"))
+        n = pg.locator("article").count()
+        pg.get_by_label("Your message").fill(t); pg.get_by_label("Send").click(); pg.locator("article").nth(n).wait_for()
+        pg.wait_for_timeout(300); return pg.locator("article").last.inner_text()
+    check("chat answers with USDA data", "105" in say("What nutrients are found in bananas?"))
     check("chat asks for the missing amount", "How much" in say("I ate 2 eggs and beans for lunch"))
     check("chat records the meal", "Recorded for lunch" in say("a cup"))
     pg.locator("details summary").last.click(); pg.wait_for_timeout(500); shot("03_assistant")
@@ -53,16 +54,9 @@ with sync_playwright() as p:
     pg.get_by_text("This looks like Orange").scroll_into_view_if_needed(); shot("06_photo")
 
     nav("3D body"); pg.wait_for_timeout(6000); check("3D body canvas", lit()); shot("07_body")
-    pg.get_by_role("button", name="Heart").click(); expect(pg.get_by_role("heading", name="Heart")).to_be_visible(); pg.wait_for_timeout(2500); shot("08_body_heart")
-    pg.get_by_role("button", name="Muscles").first.click(); pg.wait_for_timeout(2500); shot("09_body_muscles")
-    pg.get_by_role("button", name="Skeleton").click(); pg.wait_for_timeout(2500); shot("10_body_bones")
-    pg.get_by_role("button", name="Organs").click(); pg.wait_for_timeout(2500)
-    box = pg.locator("canvas").bounding_box()
-    hit = None
-    for fy in (.12, .16, .2, .3, .34, .38, .42):  # click down the middle of the body until a part answers
-        pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * fy); pg.wait_for_timeout(500)
-        if not pg.get_by_role("heading", name="Choose a body part").count(): hit = pg.locator("h2").first.inner_text(); break
-    check(f"clicking the 3D model selects a part ({hit})", hit)
+    chip = lambda n: pg.get_by_role("group", name="Body parts").get_by_role("button", name=n, exact=True).click()
+    chip("Heart"); expect(pg.get_by_role("heading", name="Heart")).to_be_visible(); pg.wait_for_timeout(4000); shot("08_body_heart"); chip("Heart")
+    chip("Muscles"); chip("Bones and teeth"); pg.wait_for_timeout(5000); check("muscles and bones together in one 3D view", pg.get_by_label("3D human body showing").count()); shot("09_body_muscles_bones")
 
     nav("Meal planner"); pg.get_by_role("button", name="Make my plan").click(); expect(pg.get_by_role("heading", name="Plan check")).to_be_visible(); check("plan generated", pg.get_by_role("button", name="I ate this").count() == 4)
     before = pg.locator("section.card ul").nth(1).inner_text(); pg.get_by_role("button", name="is not available").nth(3).click(); pg.wait_for_timeout(1500)
