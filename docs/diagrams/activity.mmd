@@ -1,0 +1,10 @@
+flowchart TD
+  S((Start)) --> A["User types what was eaten"] --> B["Recognise intent, foods and amounts"] --> C{"All foods known?"}
+  C -- No --> C1["Say it is unknown, suggest names"] --> C
+  C -- Yes --> D{"Every name certain?"}
+  D -- No --> D1["Ask: did you mean ...?"] --> D
+  D -- Yes --> E{"Amounts given?"}
+  E -- No --> E1["Ask for the amount"] --> E2{"User knows it?"}
+  E2 -- Yes --> E
+  E2 -- No --> E3["Assume one serving and mark it as estimated"] --> F
+  E -- Yes --> F["Record the meal"] --> G["Update totals and recommendations"] --> Z((End))

@@ -1,0 +1,48 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { api, setOnExpired, token } from './api'
+
+const Ctx = createContext(null)
+export const useApp = () => useContext(Ctx)
+
+export function AppProvider({ children }) {
+  const [me, setMe] = useState(null)
+  const [foods, setFoods] = useState([])
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  const [toast, setToast] = useState(null)
+
+  const load = useCallback(async () => {
+    if (!token.get()) { setMe(null); setReady(true); return }
+    try {
+      const [m, f] = await Promise.all([api('/me'), api('/foods')])
+      setMe(m); setFoods(f); setError('')
+    } catch (e) { if (token.get()) setError(e.message) } finally { setReady(true) }
+  }, [])
+  useEffect(() => { setOnExpired(() => setMe(null)); load() }, [load])
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t) }, [toast])
+
+  const say = useCallback((text, bad = false) => setToast({ text, bad, id: Date.now() }), [])
+  const byId = useMemo(() => Object.fromEntries(foods.map((f) => [f.id, f])), [foods])
+  const login = useCallback(async (s) => { token.set(s.token); await load() }, [load])
+  const logout = useCallback(async () => { try { await api('/auth/logout', { method: 'POST' }) } catch { /* already out */ } token.set(null); setMe(null) }, [])
+  const value = { me, setMe, foods, byId, ready, error, reload: load, say, login, logout }
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      <div aria-live="polite" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-50 flex justify-center pointer-events-none">
+        {toast && <p key={toast.id} className={`rise rounded-xl px-4 py-3 font-medium text-white shadow-lg max-w-lg ${toast.bad ? 'bg-tomato' : 'bg-deep'}`}>{toast.text}</p>}
+      </div>
+    </Ctx.Provider>
+  )
+}
+
+/** Loads data for a page. Returns data, error, loading flag and a reload function. */
+export function useLoad(fn, deps) {
+  const [s, set] = useState({ data: null, error: '', loading: true })
+  const run = useCallback(async () => {
+    set((x) => ({ ...x, loading: true, error: '' }))
+    try { const data = await fn(); set({ data, error: '', loading: false }) } catch (e) { set({ data: null, error: e.message, loading: false }) }
+  }, deps) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { run() }, [run])
+  return { ...s, reload: run, setData: (data) => set({ data, error: '', loading: false }) }
+}

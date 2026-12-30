@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+.venv/
+.env
+.jwt_secret
+*.db
+.pytest_cache/
+e2e_shots/

@@ -1,0 +1,8 @@
+flowchart LR
+  U["User"] --- a(["Register and log in"]) & b(["Set profile, goal, diet, allergies"]) & c(["Analyse a food"]) & d(["Identify food from a photo"]) & e(["Explore the 3D body"]) & f(["Chat with the assistant"]) & g(["Generate and confirm a meal plan"]) & h(["Track meals and see summaries"]) & i(["Send the kitchen robot"])
+  j(["Run and inspect AI algorithms"]) --- L["Lecturer"]
+  i --- L
+  f -.->|includes| c
+  f -.->|includes| h
+  g -.->|includes| h
+  i -.->|extends| g

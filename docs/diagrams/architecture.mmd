@@ -1,0 +1,18 @@
+flowchart TB
+  subgraph FE["Frontend: React, Tailwind, React Three Fiber"]
+    P["Dashboard, Food explorer, 3D body, Assistant, Planner, Tracker, Robot, AI lab, Profile"]
+  end
+  FE -->|"REST API with JSON and login token"| API["FastAPI routes: auth, users, foods, nutrition, reports"]
+  subgraph AI["AI modules in Python"]
+    NLP["NLP assistant"] --> CS["Control strategy"]
+    VIS["Image recognition"]
+    CS --> INF["Reasoning engine: forward and backward chaining"]
+    KB["Knowledge base and rule base"] --> INF
+    INF --> REC["Recommendations and explanations"]
+    INF --> PLAN["Meal planner and STRIPS"]
+    SE["Search: brute force, A*, beam"] --> PLAN
+    PLAN --> ROB["Kitchen robot"]
+  end
+  API --> AI
+  API --> DB[("MySQL")]
+  USDA["USDA SR28 food data"] --> KB

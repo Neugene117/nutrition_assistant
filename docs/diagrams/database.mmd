@@ -1,0 +1,51 @@
+erDiagram
+  users ||--|| profiles : has
+  users ||--o{ meals : eats
+  users ||--o{ plans : makes
+  users ||--o{ pantry_items : owns
+  users ||--o{ chat_messages : writes
+  users ||--o| dialog_states : has
+  meals ||--|{ meal_items : contains
+  plans ||--|{ plan_meals : contains
+  plan_meals |o--o| meals : "becomes when confirmed"
+  foods ||--|{ food_nutrients : has
+  nutrients ||--o{ food_nutrients : measures
+  foods ||--o{ meal_items : used_in
+  foods ||--o{ pantry_items : stored_as
+  users { int id PK
+    string email UK
+    string password_hash }
+  profiles { int user_id PK
+    int age
+    string goal
+    string diet
+    json avoid_tags }
+  meals { int id PK
+    int user_id FK
+    date day
+    string meal_type
+    string source }
+  meal_items { int id PK
+    string food_id FK
+    float grams
+    bool estimated
+    float certainty }
+  plans { int id PK
+    int user_id FK
+    date day
+    json trace }
+  plan_meals { int id PK
+    int plan_id FK
+    string status
+    int meal_id FK
+    json items }
+  foods { string id PK
+    string usda_ndb
+    string name
+    float serving_g }
+  nutrients { string id PK
+    string unit
+    float daily_value }
+  food_nutrients { string food_id PK
+    string nutrient_id PK
+    float amount_per_100g }

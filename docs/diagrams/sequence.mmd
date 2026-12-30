@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor U as User
+  participant W as React app
+  participant A as FastAPI
+  participant X as Expert system
+  participant P as Planner
+  participant D as MySQL
+  U->>W: Make my plan
+  W->>A: POST /api/plans
+  A->>D: Read profile, meals, kitchen list
+  A->>X: Forward chaining on user facts
+  X-->>A: Allowed foods and needs
+  A->>P: Targets and allowed foods
+  P->>P: Beam search, portions, STRIPS steps
+  P-->>A: Meals, steps, score
+  A->>D: Save plan (status planned)
+  A-->>W: Plan
+  U->>W: I ate this
+  W->>A: POST /api/plans/id/meals/lunch/confirm
+  A->>D: Add eaten meal, status eaten
+  A-->>W: Updated plan

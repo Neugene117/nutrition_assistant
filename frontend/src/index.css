@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --color-ink: #14283a;
+  --color-soft: #52677a;
+  --color-mist: #edf2f4;
+  --color-line: #d6e0e5;
+  --color-deep: #10283a;
+  --color-leaf: #0b7a5e;
+  --color-leafdk: #075c47;
+  --color-leaflt: #dcf1ea;
+  --color-tomato: #c93f1c;
+  --color-tomatolt: #fde8e1;
+  --color-mango: #e59a1b;
+  --color-mangolt: #fdf0d8;
+  --color-protein: #cf4257;
+  --color-carbs: #dd9a22;
+  --color-fat: #2f6f9f;
+  --color-fiber: #5b8c2a;
+}
+
+@layer base {
+  body { @apply bg-mist text-ink font-sans antialiased; }
+  h1, h2, h3 { @apply font-display; text-wrap: balance; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+  :focus-visible { outline: 3px solid #e59a1b; outline-offset: 2px; }
+}
+@layer components {
+  .card { @apply bg-white rounded-2xl border border-line p-5; }
+  .btn-main, .btn-ghost, .btn-dark { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold min-h-11 transition-colors disabled:opacity-50; }
+  .btn-main { @apply bg-leaf text-white hover:bg-leafdk; }
+  .btn-ghost { @apply bg-white border border-line hover:border-leaf hover:text-leafdk; }
+  .btn-dark { @apply bg-white/10 text-white border border-white/20 hover:bg-white/20; }
+  .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 min-h-11; }
+  .label { @apply block text-sm font-semibold mb-1; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-sm font-medium hover:border-leaf; }
+  .chip-on { @apply bg-deep text-white border-deep; }
+  .stage { @apply relative overflow-hidden rounded-2xl bg-deep text-white; background: radial-gradient(90% 70% at 50% 35%, #1f4a63 0%, #10283a 75%); }
+}
+.bar-fill { transition: width .7s cubic-bezier(.2,.8,.2,1); }
+.rise { animation: rise .35s ease-out both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,244 @@
+{
+ "search": [
+  {
+   "foods": 10,
+   "per_meal": 3,
+   "combinations": 120,
+   "a_star_states": 18,
+   "fewer_percent": 85.3,
+   "brute_ms": 0.5,
+   "a_star_ms": 0.3,
+   "beam_ms": 0.7,
+   "beam_gap": 0.0,
+   "same_optimum": "20/20"
+  },
+  {
+   "foods": 14,
+   "per_meal": 4,
+   "combinations": 1001,
+   "a_star_states": 87,
+   "fewer_percent": 91.3,
+   "brute_ms": 3.7,
+   "a_star_ms": 1.4,
+   "beam_ms": 2.1,
+   "beam_gap": 0.002,
+   "same_optimum": "20/20"
+  },
+  {
+   "foods": 18,
+   "per_meal": 4,
+   "combinations": 3060,
+   "a_star_states": 168,
+   "fewer_percent": 94.5,
+   "brute_ms": 10.5,
+   "a_star_ms": 3.3,
+   "beam_ms": 3.2,
+   "beam_gap": 0.012,
+   "same_optimum": "20/20"
+  },
+  {
+   "foods": 20,
+   "per_meal": 5,
+   "combinations": 15504,
+   "a_star_states": 731,
+   "fewer_percent": 95.3,
+   "brute_ms": 60.2,
+   "a_star_ms": 18.8,
+   "beam_ms": 5.8,
+   "beam_gap": 0.032,
+   "same_optimum": "20/20"
+  },
+  {
+   "foods": 22,
+   "per_meal": 5,
+   "combinations": 26334,
+   "a_star_states": 1197,
+   "fewer_percent": 95.5,
+   "brute_ms": 103.5,
+   "a_star_ms": 33.2,
+   "beam_ms": 6.7,
+   "beam_gap": 0.033,
+   "same_optimum": "20/20"
+  }
+ ],
+ "reasoning": {
+  "cases": 84,
+  "identical": 84,
+  "forward_ms": 11.0,
+  "backward_ms": 13.6,
+  "facts": 2053,
+  "rules": 17
+ },
+ "nlp": {
+  "training_examples": 229,
+  "intents": 17,
+  "test_questions": 72,
+  "correct": 71,
+  "wrong": [
+   {
+    "question": "how much iron should i have each day",
+    "expected": "nutrient_function",
+    "predicted": "today_intake"
+   }
+  ],
+  "new_sentence_shapes": 68,
+  "new_shapes_correct": 67,
+  "entity_sentences": 14,
+  "entity_correct": 14,
+  "ms_per_question": 1.3
+ },
+ "planning": {
+  "plans": 112,
+  "score_mean": 92.9,
+  "score_min": 85,
+  "kcal_range": [
+   87,
+   103
+  ],
+  "protein_range": [
+   85,
+   117
+  ],
+  "valid_action_plans": "448/448",
+  "complete_meals": 112,
+  "seconds": 0.13,
+  "score_by_diet": {
+   "none": 94.5,
+   "pescatarian": 94.5,
+   "vegetarian": 93.3,
+   "vegan": 89.4
+  },
+  "often_low": {
+   "calcium": 9,
+   "vitamin_b12": 29,
+   "vitamin_d": 90,
+   "vitamin_e": 1,
+   "vitamin_k": 31
+  }
+ },
+ "robot": {
+  "kitchens": 200,
+  "foods_requested": 600,
+  "delivered": 577,
+  "reported_unreachable": 23,
+  "collisions": 0,
+  "replans": 144,
+  "shortest_paths": "all",
+  "a_star_cells_vs_bfs_percent": 26
+ },
+ "vision": {
+  "photos": 18,
+  "correct": 18,
+  "seconds": 0.05,
+  "detail": [
+   {
+    "photo": "none",
+    "top": null,
+    "certainty": null,
+    "status": "unknown"
+   },
+   {
+    "photo": "none",
+    "top": null,
+    "certainty": null,
+    "status": "unknown"
+   },
+   {
+    "photo": "white_bread",
+    "top": "white_bread",
+    "certainty": 0.997,
+    "status": "likely"
+   },
+   {
+    "photo": "burger",
+    "top": "burger",
+    "certainty": 1.0,
+    "status": "uncertain"
+   },
+   {
+    "photo": "potatoes",
+    "top": "potatoes",
+    "certainty": 0.967,
+    "status": "uncertain"
+   },
+   {
+    "photo": "cabbage",
+    "top": "cabbage",
+    "certainty": 1.0,
+    "status": "likely"
+   },
+   {
+    "photo": "broccoli",
+    "top": "broccoli",
+    "certainty": 0.999,
+    "status": "likely"
+   },
+   {
+    "photo": "cauliflower",
+    "top": "cauliflower",
+    "certainty": 0.996,
+    "status": "likely"
+   },
+   {
+    "photo": "cucumber",
+    "top": "cucumber",
+    "certainty": 0.603,
+    "status": "likely"
+   },
+   {
+    "photo": "bell_pepper",
+    "top": "bell_pepper",
+    "certainty": 0.998,
+    "status": "uncertain"
+   },
+   {
+    "photo": "mushrooms",
+    "top": "mushrooms",
+    "certainty": 0.942,
+    "status": "likely"
+   },
+   {
+    "photo": "apple",
+    "top": "apple",
+    "certainty": 0.972,
+    "status": "likely"
+   },
+   {
+    "photo": "strawberry",
+    "top": "strawberry",
+    "certainty": 0.999,
+    "status": "likely"
+   },
+   {
+    "photo": "orange",
+    "top": "orange",
+    "certainty": 0.974,
+    "status": "likely"
+   },
+   {
+    "photo": "lemon",
+    "top": "lemon",
+    "certainty": 0.962,
+    "status": "uncertain"
+   },
+   {
+    "photo": "pineapple",
+    "top": "pineapple",
+    "certainty": 1.0,
+    "status": "likely"
+   },
+   {
+    "photo": "banana",
+    "top": "banana",
+    "certainty": 0.769,
+    "status": "uncertain"
+   },
+   {
+    "photo": "pizza",
+    "top": "pizza",
+    "certainty": 1.0,
+    "status": "likely"
+   }
+  ]
+ }
+}
