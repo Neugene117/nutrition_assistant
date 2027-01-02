@@ -46,7 +46,14 @@ The same account works in both. The address only changes what is shown; it is no
 - The voice is the one installed in Windows or the browser. Without a voice, the captions run at reading speed.
 - Every conversation is saved. **Create new** starts another one; the list on the left returns to any earlier one.
 - The question model was trained for this project: `backend/train_model.py` trains it again. It runs on this computer and needs no internet.
-- A computer without a suitable graphics card gets a lighter version of the 3D models automatically, and the picture is less sharp.
+
+## The design
+
+- **Real foods.** All 83 foods can be turned in 3D on the **Food explorer** page. 52 of them use 3D scans of real food (most fruit, vegetables, meat, fish and bread). The other 31 were modelled for this project: grains, beans, seeds, leaves, drinks, beef, liver and similar foods. In the bowls of grains, beans and nuts, every piece fell into place in a physics simulation.
+- **Stand-ins.** Four foods had no free scan of their own, so a close relative is shown: sea bream for tilapia, lamb for goat meat, cabbage leaves for kale, and green bananas for plantain. The nutrition values are always those of the named food.
+- **The look** comes from a food photographer's studio and from the food label: blue studio paper, a soft lamp from the upper left, white sheets and heavy black type. The paper takes the colour of the food you ask about.
+- **Movement.** On the login page foods fall onto the paper and can be pushed, picked up and thrown. In an explanation the food is eaten and the camera follows it through the body. Numbers roll, type stretches and answers are printed from the top. If you turned animations off in Windows, the app keeps still.
+- **Graphics.** With a graphics chip, foods get studio light, reflections and shadows. Without one, the app draws lighter versions with the light already painted in, and the login page shows a photograph. This happens automatically.
 
 ## Tests
 
@@ -69,7 +76,8 @@ Tests use the database `nutrition_test` and **delete its tables first**. Create 
 | `backend/app/data` | USDA food values, vision model, trained question model |
 | `backend/tests` | Automated tests and test photos |
 | `frontend/src` | React pages, 3D components |
-| `tools` | Scripts that built the food data and 3D models from their sources |
+| `tools` | Scripts that built the food data and the body from their sources |
+| `tools/food3d` | Scripts that built the 3D foods, the food pictures, the kitchen and the robot (Python with Blender's `bpy` package) |
 | `database` | MySQL file to import |
 | `docs` | Report and diagrams |
 
@@ -85,8 +93,10 @@ To change the website: `cd frontend`, `npm install`, `npm run dev`, and `npm run
 | Human body | BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 Japan. Reduced in size, coloured and smoothed; the changed files keep the same licence. **Keep this credit.** |
 | Brain, eyes, kidneys, intestines | Human Reference Atlas 3D Reference Object Library (HuBMAP), CC BY 4.0. Fitted into the body, reduced and coloured. **Keep this credit.** |
 | Sentence encoder | all-MiniLM-L6-v2 (sentence-transformers), Apache 2.0 |
-| Food models | Kenney Food Kit, CC0. Others are made in code |
-| Robot | RobotExpressive by Tomás Laulhé, modifications by Don McCurdy, CC0 |
+| Foods and furniture | 3D scans by OmniObject3D and by 37 authors on Sketchfab (CC BY 4.0), and by Poly Haven and ambientCG (CC0). Cleaned, made smaller and recoloured. Every author is named at <http://localhost:8000/credits>; the list is `frontend/src/credits.json`. **Keep this page.** |
+| Robot, tableware, grains, beans and nuts | Made for this project, with photo textures from ambientCG (CC0) |
+| Studio light | Studio Small 09, Poly Haven, CC0 |
+| Typeface | Archivo by Omnibus-Type, SIL Open Font License 1.1 |
 | Vision model | MobileNetV2 from the ONNX Model Zoo, Apache 2.0 |
 | Test photos | ImageNet sample images, for testing only. Remove `backend/tests/photos` before you publish the code |
 

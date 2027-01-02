@@ -1,122 +1,84 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Clone, useGLTF } from '@react-three/drei'
+import { useMemo } from 'react'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { graphics } from './Stage'
+import { V } from '../version'
 
-const url = (m) => `/models/food/${m}.glb`
+/*
+ * The foods are 3D scans of real food, or were modelled grain by grain (tools/food3d). The soft shadows between the pieces were calculated in Blender
+ * and are stored in the corners of each model. With a graphics chip the studio light is worked out live; without one a small shader below does the same job cheaply.
+ */
+const WIN = 'const vec3 win = vec3(-.5179, .7445, .4208);'
+const vert = `varying vec2 vUv; varying vec3 n, v; varying vec3 vC;
+void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); n = mat3(modelMatrix) * normal; v = cameraPosition - w.xyz;
+  #ifdef USE_COLOR
+    vC = color.rgb;
+  #else
+    vC = vec3(1.);
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * w; }`
+const end = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
 
-// The free models use a pastel palette. Mint greens become leaf green and other colours get a little richer.
-const tuned = new WeakSet()
-function enrich(scene) {
-  if (tuned.has(scene)) return
-  tuned.add(scene)
-  const h = {}, seen = new Set()
-  scene.traverse((o) => {
-    if (!o.isMesh) return
-    for (const m of [].concat(o.material)) {
-      if (!m.color || seen.has(m)) continue
-      seen.add(m); m.color.getHSL(h)
-      const mint = h.h > 0.36 && h.h < 0.52 && h.s > 0.12
-      m.color.setHSL(mint ? 0.27 + (h.h - 0.36) * 0.35 : h.h, h.s < 0.08 ? h.s : Math.min(h.s * 1.45, 0.92), h.s < 0.08 ? h.l : h.l * (mint ? 0.8 : 0.86))
-      m.roughness = 0.65; m.metalness = 0
-    }
+/** Food without a graphics chip: stored shadows, one window of light and its reflection. */
+const plain = (m) => new THREE.ShaderMaterial({
+  name: 'food', vertexColors: true, vertexShader: vert, side: m.side, defines: m.map ? { PIC: '' } : {},
+  uniforms: { map: { value: m.map }, tint: { value: m.color }, gloss: { value: 1 - m.roughness }, lit: { value: m.userData.lit ?? 0 }, metal: { value: m.map ? 0 : m.metalness } },
+  fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float gloss, lit, metal; varying vec2 vUv; varying vec3 n, v, vC; ${WIN}
+    void main() { vec3 c = tint; 
+      #ifdef PIC
+        c *= texture2D(map, vUv).rgb;
+      #endif
+      vec3 N = normalize(n), V = normalize(v); if (!gl_FrontFacing) N = -N; float e = pow(1. - max(dot(N, V), 0.), 5.), d = dot(N, win), w = mix(.03, .6, 1. - gloss), s = smoothstep(.955 - w, .965 + .03 * (1. - gloss), dot(reflect(-V, N), win));
+      vec3 l = vC * (vec3(.52, .55, .58) + .2 * N.y + vec3(.66, .63, .58) * max(d * .8 + .2, 0.)); vec3 R = reflect(-V, N); float room = .44 + .2 * smoothstep(-.35, .1, R.y) + .3 * smoothstep(.1, .62, R.y) + .5 * smoothstep(.5, .9, dot(R, win)) - .2 * smoothstep(.72, .95, R.y); // metal mirrors the studio
+      gl_FragColor = vec4(mix(c * (l + lit * .5), c * room * (.35 + .65 * vC), metal) + (s * (.05 + .26 * gloss + .5 * e) * gloss + e * .1 * gloss) * vC, 1.); ${end} }`,
+})
+/** Glass, oil, honey: clear in the middle, denser where you look through more of it, with the reflection of the window. */
+const clear = (m) => {
+  const c = m.color.clone(), white = Math.min(c.r, c.g, c.b) > 0.75
+  return new THREE.ShaderMaterial({
+    name: 'glass', vertexShader: vert, transparent: true, depthWrite: !white, side: white ? THREE.DoubleSide : THREE.FrontSide, uniforms: { tint: { value: c }, body: { value: white ? 0.05 : 0.86 }, lit: { value: m.userData.lit ?? 0 } },
+    fragmentShader: `uniform vec3 tint; uniform float body, lit; varying vec2 vUv; varying vec3 n, v, vC; ${WIN}
+      void main() { vec3 N = normalize(n), V = normalize(v); if (!gl_FrontFacing) N = -N; float k = max(dot(N, V), 0.), e = pow(1. - k, 3.), s = smoothstep(.93, .965, dot(reflect(-V, N), win)) + .55 * smoothstep(.975, .99, dot(reflect(-V, N), vec3(.80, .35, .49)));
+        vec3 c = body > .5 ? tint * mix(1.9, .62, pow(k, .8)) + tint * lit * (1. - k) * 2.2 : mix(vec3(.86, .93, .95), vec3(.42, .54, .6), e); gl_FragColor = vec4(mix(c, vec3(1.), min(s, 1.)), clamp(body + e * (body > .5 ? .1 : .55) + s * .8, 0., 1.)); ${end} }`,
   })
 }
-
-/** A GLB model centred on the origin and scaled so its largest side is 1. */
-function Glb({ name }) {
-  const { scene } = useGLTF(url(name), false)
-  const { s, p } = useMemo(() => {
-    enrich(scene)
-    const b = new THREE.Box3().setFromObject(scene), size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3())
-    const s = 1 / Math.max(size.x, size.y, size.z)
-    return { s, p: [-c.x * s, -b.min.y * s, -c.z * s] }
-  }, [scene])
-  return <group position={p} scale={s}><Clone object={scene} castShadow /></group>
-}
-
-// What fills the bowl: [piece shape xyz, pieces, dome height]. Colours come from the food table.
-const PIECES = {
-  white_rice: [[0.012, 0.012, 0.032], 900], brown_rice: [[0.012, 0.012, 0.032], 900], quinoa: [[0.016, 0.016, 0.016], 900], millet: [[0.014, 0.014, 0.014], 1000], sorghum: [[0.02, 0.02, 0.02], 700], chia: [[0.011, 0.011, 0.013], 1200], sugar: [[0.01, 0.01, 0.01], 1300],
-  pasta: [[0.016, 0.016, 0.13], 260], kidney_beans: [[0.03, 0.026, 0.055], 260], black_beans: [[0.026, 0.022, 0.044], 320], lentils: [[0.03, 0.013, 0.03], 460], chickpeas: [[0.042, 0.042, 0.046], 200], soybeans: [[0.032, 0.03, 0.038], 300], green_peas: [[0.036, 0.036, 0.036], 260],
-  peanuts: [[0.032, 0.032, 0.055], 230], almonds: [[0.034, 0.02, 0.062], 210], cashews: [[0.03, 0.026, 0.062], 210], sunflower_seeds: [[0.02, 0.01, 0.045], 520], pumpkin_seeds: [[0.028, 0.01, 0.05], 420], shrimp: [[0.04, 0.034, 0.085], 90],
-}
-const seeded = (n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647 }
-
-function Bowl({ id, color }) {
-  const spec = PIECES[id], ref = useRef(), n = spec?.[1] ?? 0
-  useLayoutEffect(() => {
-    if (!ref.current) return
-    const r = seeded(id.length * 977 + 11), o = new THREE.Object3D(), c = new THREE.Color(), [sx, sy, sz] = spec[0]
-    for (let i = 0; i < n; i++) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.39
-      o.position.set(Math.cos(a) * d, 0.345 + 0.135 * (1 - (d / 0.39) ** 2) - r() * 0.02, Math.sin(a) * d)
-      o.rotation.set((r() - 0.5) * 1.1, r() * 6.3, (r() - 0.5) * 1.1); o.scale.set(sx, sy, sz); o.updateMatrix()
-      ref.current.setMatrixAt(i, o.matrix); ref.current.setColorAt(i, c.set(color).offsetHSL((r() - 0.5) * 0.015, 0, (r() - 0.45) * 0.16))
+const done = new WeakMap()
+export function dress(scene) {
+  if (done.has(scene)) return scene
+  done.set(scene, 1); const soft = graphics() !== 'gpu', made = new Map()
+  scene.traverse((o) => {
+    if (!o.isMesh) return
+    const m = o.material, u = m.userData; o.castShadow = o.receiveShadow = true
+    if (!made.has(m)) {
+      let x = m; if (m.map) m.map.anisotropy = soft ? 2 : 8
+      if (m.name === 'shadow') x = new THREE.MeshBasicMaterial({ name: 'shadow', map: m.map, color: '#3d5a66', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false })
+      else if (u.glass) x = clear(m)
+      else if (soft) x = plain(m)
+      else {
+        const ware = u.tint === false && !u.lit // plates, bowls and boards stay quiet beside the food
+        if ((u.sheen > 0.15 && !ware) || u.lit) { x = new THREE.MeshPhysicalMaterial({ clearcoat: u.lit ? 0 : u.sheen * 0.8, clearcoatRoughness: 0.16, specularIntensity: u.lit ? 0.3 : 1 }); // oil and honey keep their own colour
+          THREE.MeshStandardMaterial.prototype.copy.call(x, m); x.defines = { STANDARD: '', PHYSICAL: '' } }
+        if (u.bump > 0 && m.map && !m.normalMap) { x.bumpMap = m.map; x.bumpScale = u.bump * 1.6 }
+        if (u.lit) { x.emissive = m.color.clone(); x.emissiveMap = m.map; x.emissiveIntensity = u.lit * 0.5 }
+        if (ware && m.metalness < 0.5) x.roughness = Math.max(m.roughness, 0.52)
+        x.metalness = Math.min(m.metalness, 0.9)
+      }
+      made.set(m, x)
     }
-    ref.current.instanceMatrix.needsUpdate = true; ref.current.instanceColor.needsUpdate = true
-  }, [id, color, n, spec])
-  const dish = useMemo(() => new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.2, 0.03], [0.36, 0.13], [0.47, 0.32], [0.5, 0.4], [0.475, 0.4], [0.44, 0.31], [0.33, 0.15], [0, 0.07]].map(([x, y]) => new THREE.Vector2(x, y)), 48), [])
-  return (
-    <group>
-      <mesh geometry={dish} castShadow><meshStandardMaterial color="#e9eef0" roughness={0.35} side={THREE.DoubleSide} /></mesh>
-      <mesh position={[0, 0.33, 0]} scale={[1, spec ? 0.32 : 0.12, 1]}><sphereGeometry args={[0.405, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={color} roughness={spec ? 0.9 : 0.4} /></mesh>
-      {spec && <instancedMesh key={id} ref={ref} args={[undefined, undefined, n]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial roughness={0.6} /></instancedMesh>}
-    </group>
-  )
+    o.material = made.get(m)
+    if (o.material.name === 'shadow') { o.castShadow = o.receiveShadow = false; o.renderOrder = -1 } else if (u.glass) { o.castShadow = false; o.renderOrder = 2 }
+  })
+  return scene
 }
+export const source = (id) => `/models/food/${id}.glb${V}`
 
-/** Foods without a ready-made model are built from simple shapes. */
-function lumpy(geo, amount, seed, freq = 5) {
-  const p = geo.attributes.position, v = new THREE.Vector3()
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i)
-    const n = Math.sin(v.x * freq + seed) * Math.cos(v.y * freq * 1.3 + seed) + Math.sin(v.z * freq * 0.9 - seed)
-    v.multiplyScalar(1 + n * amount); p.setXYZ(i, v.x, v.y, v.z)
-  }
-  geo.computeVertexNormals(); return geo
-}
-function Root({ color, r = 0.2, len = 0.62, lump = 0.06, taper = 0.55, rough = 0.85, tilt = 0.12 }) {
-  const geo = useMemo(() => {
-    const pts = []; for (let i = 0; i <= 28; i++) { const t = i / 28; pts.push(new THREE.Vector2(r * Math.sin(Math.PI * t) ** taper * (1 - 0.25 * t) + 0.0001, (t - 0.5) * len * 1.5)) }
-    return lumpy(new THREE.LatheGeometry(pts, 36), lump, len * 7)
-  }, [r, len, lump, taper])
-  return <mesh geometry={geo} rotation={[0, 0, Math.PI / 2 - tilt]} position={[0, r * 0.95, 0]} castShadow><meshStandardMaterial color={color} roughness={rough} side={THREE.DoubleSide} /></mesh>
-}
-function Half({ color, inside, seeds, r = 0.34 }) {
-  return (
-    <group rotation={[0.85, 0, 0]} position={[0, r * 0.7, 0]}>
-      <mesh castShadow scale={[1, 0.9, 1.2]}><sphereGeometry args={[r, 36, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.6} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.2, 1]}><circleGeometry args={[r, 36]} /><meshStandardMaterial color="#f6ead2" /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} scale={[1, 1.2, 1]}><circleGeometry args={[r * 0.86, 36]} /><meshStandardMaterial color={inside} roughness={0.4} /></mesh>
-      {Array.from({ length: 26 }, (_, i) => { const a = i * 2.4, d = Math.sqrt(i / 26) * r * seeds.spread; return <mesh key={i} position={[Math.cos(a) * d, 0.012, Math.sin(a) * d * 1.2]} scale={[1, 0.7, 1.4]}><sphereGeometry args={[0.019, 10, 8]} /><meshStandardMaterial color={seeds.color} roughness={0.35} /></mesh> })}
-    </group>
-  )
-}
-function pearShape() {
-  const p = new THREE.Shape() // drawn in x / -z, wide end towards the viewer
-  p.moveTo(0, 0.36); p.bezierCurveTo(0.1, 0.36, 0.1, 0.2, 0.17, 0.06); p.bezierCurveTo(0.27, -0.14, 0.16, -0.31, 0, -0.31); p.bezierCurveTo(-0.16, -0.31, -0.27, -0.14, -0.17, 0.06); p.bezierCurveTo(-0.1, 0.2, -0.1, 0.36, 0, 0.36)
-  return p
-}
-function Shapes({ kind, id, color }) {
-  if (id === 'papaya') return <group><group position={[-0.17, 0, 0.12]}><Half color={color} inside="#f3703a" seeds={{ color: '#26221f', spread: 0.5 }} r={0.3} /></group><group position={[0.18, 0, -0.18]}><Root color="#d79a2e" r={0.2} len={0.46} lump={0.01} taper={0.6} rough={0.5} /></group></group>
-  if (kind === 'avocado') return <group rotation={[0.95, 0, 0]} position={[0, 0.2, 0]}>{[[-0.24, 0.12, true], [0.25, -0.12, false]].map(([x, a, pit]) => <group key={x} position={[x, 0, 0]} rotation={[0, a, 0]}>
-    {[['#33402a', 1, 0], ['#a8c258', 0.92, 0.012], ['#eef0a6', 0.76, 0.02]].map(([c, k, y]) => <group key={c} position={[0, y, 0]} scale={[k, y ? 0.06 : 1, k]}><mesh position={[0, 0, 0.09]} scale={[1, 0.8, 1.05]}><sphereGeometry args={[0.215, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshStandardMaterial color={c} side={THREE.DoubleSide} roughness={0.7} /></mesh><mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}><shapeGeometry args={[pearShape(), 32]} /><meshStandardMaterial color={c} side={THREE.DoubleSide} roughness={0.7} /></mesh></group>)}
-    {pit ? <mesh position={[0, 0.03, 0.1]} castShadow><sphereGeometry args={[0.095, 24, 18]} /><meshStandardMaterial color="#7a4a26" roughness={0.4} /></mesh> : <mesh position={[0, 0.026, 0.1]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.092, 28]} /><meshStandardMaterial color="#c9cf74" /></mesh>}
-  </group>)}</group>
-  if (kind === 'egg') return <group>{[[-0.27, 0.12], [0.14, 0.24]].map(([x, z], i) => <group key={i} position={[x, 0.19, z]} rotation={[0.9, 0, i ? -0.25 : 0.2]}><mesh scale={[1, 1, 1.28]} castShadow><sphereGeometry args={[0.2, 36, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /><meshStandardMaterial color="#fffdf6" side={THREE.DoubleSide} roughness={0.4} /></mesh><mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.28, 1]}><circleGeometry args={[0.2, 40]} /><meshStandardMaterial color="#fffdf6" roughness={0.4} /></mesh><mesh position={[0, 0.002, 0.03]} scale={[1, 0.28, 1]}><sphereGeometry args={[0.115, 32, 16]} /><meshStandardMaterial color="#f5b32b" roughness={0.6} /></mesh></group>)}<mesh position={[0, 0.21, -0.26]} rotation={[0, 0, Math.PI / 2 - 0.12]} scale={[0.21, 0.28, 0.21]} castShadow><sphereGeometry args={[1, 36, 24]} /><meshStandardMaterial color="#d9a273" roughness={0.6} /></mesh></group>
-  if (kind === 'guava') return <group><group position={[-0.16, 0, 0.12]}><Half color={color} inside="#f08a8f" seeds={{ color: '#f3dcb4', spread: 0.45 }} r={0.28} /></group><mesh position={[0.24, 0.25, -0.18]} scale={[1, 1.12, 1]} castShadow><sphereGeometry args={[0.24, 32, 24]} /><meshStandardMaterial color={color} roughness={0.6} /></mesh></group>
-  if (kind === 'fillet') return <group rotation={[0.25, 0.35, 0]} position={[0, 0.06, 0]}><mesh scale={[0.46, 0.12, 0.24]} position={[0, 0.12, 0]} castShadow><sphereGeometry args={[1, 40, 24]} /><meshStandardMaterial color={color} roughness={0.45} /></mesh>{[-0.28, -0.14, 0, 0.14, 0.28].map((x) => { const k = Math.sqrt(1 - (x / 0.46) ** 2); return <mesh key={x} position={[x, 0.12, 0]} rotation={[0, Math.PI / 2 + 0.25, 0]} scale={[0.243 * k, 0.123 * k, 1]}><torusGeometry args={[1, 0.018, 8, 48]} /><meshStandardMaterial color="#fbd9c6" /></mesh> })}</group>
-  if (kind === 'mango') return <group><Root color={color} r={0.27} len={0.46} lump={0.015} taper={0.62} rough={0.45} /><mesh position={[0.35, 0.36, 0]} rotation={[0, 0, -1]}><cylinderGeometry args={[0.012, 0.018, 0.09, 8]} /><meshStandardMaterial color="#5a4327" /></mesh></group>
-  if (kind === 'passion') return <group><group position={[-0.15, 0, 0.1]}><Half color={color} inside="#e8a01f" seeds={{ color: '#2a2320', spread: 0.72 }} r={0.27} /></group><mesh position={[0.24, 0.23, -0.16]} castShadow><sphereGeometry args={[0.23, 32, 24]} /><meshStandardMaterial color={color} roughness={0.55} /></mesh></group>
-  if (kind === 'cucumber') return <group><group position={[0, 0, -0.13]}><Root color={color} r={0.12} len={0.64} lump={0.02} taper={0.28} rough={0.45} /></group>{[-0.2, 0.02, 0.24].map((x, i) => <group key={x} position={[x, 0.03 + i * 0.012, 0.16]} rotation={[0.12 * i, 0, 0.1]}><mesh castShadow><cylinderGeometry args={[0.115, 0.115, 0.035, 32]} /><meshStandardMaterial color={color} /></mesh><mesh position={[0, 0.019, 0]}><cylinderGeometry args={[0.102, 0.102, 0.002, 32]} /><meshStandardMaterial color="#dcecb4" /></mesh></group>)}</group>
-  if (kind === 'okra') return <group>{[-0.17, 0, 0.17].map((z, i) => <group key={z} position={[i * 0.04, 0, z]} rotation={[0, 0.25 * (i - 1), 0]}><mesh rotation={[0, 0, Math.PI / 2]} position={[0, 0.07, 0]} castShadow><coneGeometry args={[0.075, 0.68, 6]} /><meshStandardMaterial color={color} flatShading roughness={0.7} /></mesh><mesh rotation={[0, 0, Math.PI / 2]} position={[0.36, 0.07, 0]}><cylinderGeometry args={[0.07, 0.035, 0.07, 6]} /><meshStandardMaterial color="#8caf5a" flatShading /></mesh></group>)}</group>
-  if (kind === 'potato') return <group>{[[-0.18, 0, 0.1, 0.2], [0.2, 0.5, 0.06, 0.17], [0.02, 1.4, -0.22, 0.18]].map(([x, a, z, r], i) => <group key={i} position={[x, 0, z]} rotation={[0, a, 0]}><Root color={color} r={r} len={0.26} lump={0.05} taper={0.5} tilt={0.05} /></group>)}</group>
-  const long = kind === 'cassava'
-  return <group>{[[-0.02, 0.15, 0.14], [0.04, -0.25, -0.14]].map(([x, a, z], i) => <group key={i} position={[x, 0, z]} rotation={[0, a, 0]}><Root color={color} r={long ? 0.12 : 0.15} len={long ? 0.66 : 0.54} lump={long ? 0.07 : 0.05} taper={long ? 0.4 : 0.7} /></group>)}</group>
-}
-
-/** Any food from the table as a 3D object about one unit wide, standing on y = 0. */
-export default function FoodModel({ food, ...props }) {
-  const { id, model, color } = food
-  return <group {...props}>{model[0] === '@' ? <Shapes kind={model.slice(1)} id={id} color={color} /> : model === 'bowl' ? <Bowl id={id} color={color} /> : <Glb name={model} />}</group>
+/** Any food as a real 3D object that stands on y = 0. fit: how wide it may be; without it the food keeps its true size (1 = 10 cm). */
+export default function FoodModel({ id, fit, shadow = true, ...props }) {
+  const { scene } = useGLTF(source(id), false)
+  const [copy, k] = useMemo(() => {
+    const c = dress(scene).clone(), b = c.getObjectByName('body'), [w, h, d] = b?.userData.size ?? [1, 1, 1]
+    c.traverse((o) => { if (o.isMesh && o.material.name === 'shadow') o.visible = shadow })
+    return [c, fit ? fit / Math.max(w, d * 0.92, h * 0.95) : 1]
+  }, [scene, shadow, fit])
+  return <group {...props}><primitive object={copy} scale={k} /></group>
 }

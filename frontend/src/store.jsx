@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { api, setOnExpired, token } from './api'
 
 const Ctx = createContext(null)
@@ -30,7 +31,7 @@ export function AppProvider({ children }) {
     <Ctx.Provider value={value}>
       {children}
       <div aria-live="polite" className="fixed inset-x-4 bottom-20 lg:bottom-6 z-50 flex justify-center pointer-events-none">
-        {toast && <p key={toast.id} className={`rise rounded-xl px-4 py-3 font-medium text-white shadow-lg max-w-lg ${toast.bad ? 'bg-tomato' : 'bg-deep'}`}>{toast.text}</p>}
+        <AnimatePresence mode="wait">{toast && <motion.p key={toast.id} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0, transition: { duration: 0.16 } }} transition={{ type: 'spring', stiffness: 420, damping: 32 }} className={`px-5 py-3.5 font-semibold text-white shadow-sheet max-w-lg ${toast.bad ? 'bg-tomato' : 'bg-ink'}`}>{toast.text}</motion.p>}</AnimatePresence>
       </div>
     </Ctx.Provider>
   )

@@ -1,6 +1,6 @@
-import '@fontsource-variable/bricolage-grotesque'
-import '@fontsource-variable/figtree'
+import '@fontsource-variable/archivo/wdth.css'
 import './index.css'
+import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
@@ -12,4 +12,6 @@ import { AppProvider } from './store'
 const full = /^\/lecturer(\/|$)/.test(location.pathname) || (import.meta.env.DEV && location.pathname.startsWith('/render'))
 const base = location.pathname.startsWith('/lecturer') ? '/lecturer' : '/'
 
-createRoot(document.getElementById('root')).render(<BrowserRouter basename={base}><AppProvider>{full ? <App /> : <Simple />}</AppProvider></BrowserRouter>)
+const Credits = lazy(() => import('./pages/Credits')), credits = /^\/credits\/?$/.test(location.pathname)
+
+createRoot(document.getElementById('root')).render(credits ? <Suspense><Credits /></Suspense> : <BrowserRouter basename={base}><AppProvider>{full ? <App /> : <Simple />}</AppProvider></BrowserRouter>)

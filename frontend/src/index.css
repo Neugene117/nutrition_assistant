@@ -1,48 +1,115 @@
 @import "tailwindcss";
 
+/*
+ * The look comes from two things every food photographer and every shop knows:
+ * a sheet of sky-blue studio paper with real food on it, and the black-and-white label on the package.
+ * Blue paper carries the 3D; white sheets carry the words; all other colour comes from the food itself.
+ */
 @theme {
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
-  --color-ink: #14283a;
-  --color-soft: #52677a;
-  --color-mist: #edf2f4;
-  --color-line: #d6e0e5;
-  --color-deep: #10283a;
-  --color-leaf: #0b7a5e;
-  --color-leafdk: #075c47;
-  --color-leaflt: #dcf1ea;
-  --color-tomato: #c93f1c;
-  --color-tomatolt: #fde8e1;
-  --color-mango: #e59a1b;
-  --color-mangolt: #fdf0d8;
-  --color-protein: #cf4257;
-  --color-carbs: #dd9a22;
-  --color-fat: #2f6f9f;
-  --color-fiber: #5b8c2a;
+  --font-sans: "Archivo Variable", "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #000000;
+  --color-soft: #4b555b;
+  --color-sky: #cde1ea;
+  --color-skydk: #a7c6d4;
+  --color-haze: #edf4f7;
+  --color-line: #ccd6db;
+  --color-edge: #68757d;
+  --color-leaf: #17743d;
+  --color-leafdk: #0c5228;
+  --color-leaflt: #e0f1e5;
+  --color-tomato: #c42a17;
+  --color-tomatolt: #fce8e4;
+  --color-maize: #ffc933;
+  --color-maizelt: #fff2cc;
+  --color-water: #1b6597;
+  --color-protein: #a3204a;
+  --color-carbs: #d48c00;
+  --color-fat: #2a6ea6;
+  --color-fiber: #3f7f22;
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-inout: cubic-bezier(.65, 0, .2, 1);
+  --shadow-sheet: 0 1px 1px rgb(30 60 75 / .10), 0 10px 18px -8px rgb(30 60 75 / .22), 0 34px 60px -24px rgb(30 60 75 / .34);
 }
 
+/* the studio paper takes on a little of the colour of the food that is being talked about */
+@property --tone { syntax: "<color>"; inherits: true; initial-value: #cde1ea; }
+
 @layer base {
-  body { @apply bg-mist text-ink font-sans antialiased; }
-  h1, h2, h3 { @apply font-display; text-wrap: balance; }
-  button:not(:disabled), [role="button"] { cursor: pointer; }
-  :focus-visible { outline: 3px solid #e59a1b; outline-offset: 2px; }
+  html { color-scheme: light; scrollbar-color: #9fb4bf transparent; }
+  body { @apply bg-white text-ink font-sans antialiased; font-size: 1rem; line-height: 1.55; font-optical-sizing: auto; }
+  h1, h2, h3 { text-wrap: balance; }
+  h1 { @apply text-[2.3rem] sm:text-[3.3rem] leading-[.96] font-extrabold; letter-spacing: -.035em; font-stretch: 104%; }
+  h2 { @apply text-[1.45rem] leading-[1.14] font-bold; letter-spacing: -.02em; }
+  h3 { @apply text-[1.08rem] leading-snug font-bold; letter-spacing: -.01em; }
+  button:not(:disabled), [role="button"], summary { cursor: pointer; }
+  summary { list-style: none; } summary::-webkit-details-marker { display: none; }
+  :focus-visible { outline: 2.5px solid var(--color-ink); outline-offset: 2px; }
+  ::selection { background: var(--color-maize); color: #000; }
+  input, textarea, select { font-stretch: 100%; }
 }
+
 @layer components {
-  .card { @apply bg-white rounded-2xl border border-line p-5; }
-  .btn-main, .btn-ghost, .btn-dark { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold min-h-11 transition-colors disabled:opacity-50; }
-  .btn-main { @apply bg-leaf text-white hover:bg-leafdk; }
-  .btn-ghost { @apply bg-white border border-line hover:border-leaf hover:text-leafdk; }
-  .btn-dark { @apply bg-white/10 text-white border border-white/20 hover:bg-white/20; }
-  .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 min-h-11; }
-  .label { @apply block text-sm font-semibold mb-1; }
-  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-sm font-medium hover:border-leaf; }
-  .chip-on { @apply bg-deep text-white border-deep; }
-  .stage { @apply relative overflow-hidden rounded-2xl bg-deep text-white; background: radial-gradient(90% 70% at 50% 35%, #1f4a63 0%, #10283a 75%); }
-  .body3d { background: radial-gradient(75% 55% at 50% 42%, #1d4a61 0%, #0f2c3e 55%, #081a26 100%); }
+  .btn-main, .btn-ghost { @apply relative inline-flex items-center justify-center gap-2.5 px-5 min-h-12 font-semibold select-none disabled:opacity-40; transition: background-color .18s, color .18s, transform .18s var(--ease-out); }
+  .btn-main { @apply bg-ink text-white enabled:hover:bg-[#2b3337]; }
+  .btn-ghost { @apply bg-transparent; box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+  .btn-ghost:not(:disabled):hover { @apply bg-ink text-white; }
+  .btn-main:not(:disabled):active, .btn-ghost:not(:disabled):active { transform: scale(.975); }
+  .link { @apply font-semibold underline decoration-[1.5px] underline-offset-[4px] decoration-ink/35 hover:decoration-ink transition-colors; }
+  .field { @apply w-full bg-white px-3 min-h-12 text-ink placeholder:text-soft/80; box-shadow: inset 0 0 0 1.5px var(--color-edge); transition: box-shadow .18s; }
+  textarea.field { padding-block: 10px; }
+  select.field { appearance: none; padding-inline: 12px 40px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='m1.5 1.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E") calc(100% - 15px) 50% no-repeat; }
+  .field:hover { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+  .field:focus { outline: none; box-shadow: inset 0 0 0 2.5px var(--color-ink); }
+  .line-field { @apply w-full bg-transparent px-0 min-h-11 text-[1.15rem] placeholder:text-soft/70; border-bottom: 1.5px solid var(--color-ink); }
+  .line-field:focus { outline: none; box-shadow: inset 0 -2px 0 var(--color-ink); background: linear-gradient(transparent 55%, var(--color-maizelt)); }
+  .label { @apply block text-[.95rem] font-semibold mb-1.5; }
+  .chip { @apply inline-flex items-center gap-1.5 bg-white px-3.5 min-h-10 text-[.95rem] font-medium; box-shadow: inset 0 0 0 1.5px var(--color-edge); transition: background-color .18s, color .18s, box-shadow .18s, transform .18s var(--ease-out); }
+  .chip:hover { box-shadow: inset 0 0 0 1.5px var(--color-ink); } .chip:active { transform: scale(.96); }
+  .chip-on { @apply bg-ink text-white; box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+  .tabs { @apply relative flex gap-x-6 overflow-x-auto border-b-[1.5px] border-ink; scrollbar-width: none; }
+  .tab { @apply relative shrink-0 whitespace-nowrap min-h-12 text-soft font-medium hover:text-ink transition-colors; }
+  .tab-on { @apply text-ink font-bold; }
+  .tab-on::after { content: ""; position: absolute; inset: auto 0 0; height: 6px; background: var(--color-ink); view-transition-name: var(--tab, none); }
+  .tool { @apply bg-haze p-5 sm:p-6; }
+  .note { @apply bg-maizelt px-4 py-3; box-shadow: inset 5px 0 0 var(--color-maize); }
+  .sheet { @apply bg-white; box-shadow: var(--shadow-sheet); }
+  .bar-rule { height: 10px; background: var(--color-ink); }
+
+  /* seamless paper: wall, soft curve, floor */
+  .paper { background-color: var(--tone); transition: --tone .9s var(--ease-inout);
+    background-image: radial-gradient(90% 62% at 50% 24%, rgb(255 255 255 / .62), transparent 72%), linear-gradient(transparent 52%, color-mix(in oklab, var(--tone) 82%, #35515f) 78%, color-mix(in oklab, var(--tone) 92%, #35515f) 100%); }
+  .paper-plain { background-color: var(--tone); transition: --tone .9s var(--ease-inout); background-image: linear-gradient(rgb(255 255 255 / .34), transparent 46%); }
+
+  /* the food label */
+  .facts { container-type: inline-size; }
+  .facts-title { font-size: 12.3cqw; line-height: .96; letter-spacing: -.045em; font-weight: 900; white-space: nowrap; font-stretch: 100%; }
+  .num { font-variant-numeric: tabular-nums; }
 }
-.bar-fill { transition: width .7s cubic-bezier(.2,.8,.2,1); }
-.rise { animation: rise .35s ease-out both; }
-@keyframes dot { 0%, 60%, 100% { opacity: .25; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
-.dot { animation: dot 1.1s infinite; }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* grams on a ruler */
+.ruler { appearance: none; display: block; width: 100%; height: 46px; margin-top: 6px; cursor: ew-resize; background: none; }
+.ruler::-webkit-slider-runnable-track { height: 30px; background: linear-gradient(#000, #000) 0 100% / 100% 2px no-repeat, repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 10%) 0 100% / 100% 20px no-repeat, repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 2%) 0 100% / 100% 10px no-repeat; }
+.ruler::-moz-range-track { height: 30px; background: linear-gradient(#000, #000) 0 100% / 100% 2px no-repeat, repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 10%) 0 100% / 100% 20px no-repeat, repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 2%) 0 100% / 100% 10px no-repeat; }
+.ruler::-webkit-slider-thumb { appearance: none; width: 14px; height: 38px; margin-top: -8px; background: var(--color-tomato); clip-path: polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%); transition: transform .2s var(--ease-out); transform-origin: 50% 100%; }
+.ruler::-moz-range-thumb { border: 0; border-radius: 0; width: 14px; height: 38px; background: var(--color-tomato); clip-path: polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%); }
+.ruler:hover::-webkit-slider-thumb { transform: scale(1.15); }
+
+.stretch { transition: width .8s var(--ease-out), flex-basis .8s var(--ease-out); }
+.drop { animation: drop .62s both; }
+@keyframes drop {  /* a thing that is put down: it falls, gives a little and rests */
+  0% { opacity: 0; transform: translateY(-34px) rotate(-3deg); animation-timing-function: cubic-bezier(.55, 0, .9, .6); }
+  46% { opacity: 1; transform: translateY(0) rotate(.6deg); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  64% { transform: translateY(-5px) rotate(-.3deg); animation-timing-function: cubic-bezier(.6, 0, .8, .5); }
+  82% { transform: none; } 100% { opacity: 1; transform: none; }
+}
+.words > span { opacity: 0; animation: word .36s var(--ease-out) both; }
+@keyframes word { from { opacity: 0; } to { opacity: 1; } }
+@keyframes chew { 0%, 100% { transform: scaleX(.16); } 50% { transform: scaleX(1); } }
+.chew { transform-origin: left; animation: chew 1.15s var(--ease-inout) infinite; }
+
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

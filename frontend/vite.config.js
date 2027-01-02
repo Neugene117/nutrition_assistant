@@ -5,5 +5,5 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { proxy: { '/api': process.env.API_URL ?? 'http://127.0.0.1:8000' } },
-  build: { chunkSizeWarningLimit: 1400 },
+  build: { chunkSizeWarningLimit: 1700 },
 })

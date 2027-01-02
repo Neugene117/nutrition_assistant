@@ -1,0 +1,1 @@
+import{pn as e,t}from"./index-BWv2buaE.js";var n=e();function r(){return n.jsx(t,{full:!0})}export{r as default};

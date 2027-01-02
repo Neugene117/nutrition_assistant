@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
     pg.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" and "status of 4" not in m.text else None)
     def shot(n, full=False):
-        if pg.locator("[aria-live=polite] p.shadow-lg").count(): pg.wait_for_timeout(4400)  # let the message disappear
+        if pg.locator("[aria-live=polite] p.shadow-sheet").count(): pg.wait_for_timeout(4400)  # let the message disappear
         pg.screenshot(path=str(OUT / f"{n}.png"), full_page=full)
     lit = lambda: pg.evaluate("""() => { const c=document.querySelector('canvas'); return !!c && c.width>100 }""")
     nav = lambda t: pg.get_by_role("navigation").get_by_role("link", name=t).click()

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Pause, Play, RotateCcw } from 'lucide-react'
+import { motion } from 'motion/react'
+import { Pause, Play } from 'lucide-react'
 import Stage from '../three/Stage'
 import Kitchen from '../three/Kitchen'
 import { api, post } from '../api'
 import { useApp, useLoad } from '../store'
-import { FoodPicker, Loading, Problem, Title } from '../components/ui'
+import { FoodPicker, Loading, Problem } from '../components/ui'
 
-const DOT = { perceive: '#2f6f9f', localise: '#2f6f9f', target: '#0b7a5e', plan: '#dd9a22', replan: '#c93f1c', obstacle: '#c93f1c', arrive: '#0b7a5e', deliver: '#0b7a5e', done: '#0b7a5e', fail: '#c93f1c' }
+// what kind of thing the robot reports, in one word
+const KIND = { perceive: 'Sense', localise: 'Locate', target: 'Goal', plan: 'Plan', replan: 'Replan', obstacle: 'Blocked', arrive: 'Arrive', deliver: 'Deliver', done: 'Done', fail: 'Stop' }, WARN = ['replan', 'obstacle', 'fail']
 
 export default function Robot() {
   const { byId, say } = useApp(), [q] = useSearchParams()
@@ -29,21 +31,20 @@ export default function Robot() {
   const go = async () => { try { const r = await post('/robot/run', { food_ids: foods, obstacles: obs }); setRun(r); setStep(0); setPlaying(true) } catch (e) { say(e.message, true) } }
   const past = run ? run.frames.slice(0, step + 1) : [], count = (e) => past.filter((f) => f.event === e).length
   return (
-    <>
-      <Title text="A simulated robot finds the foods for your meal. It knows the furniture, but discovers the boxes only when its sensor sees them.">Kitchen robot</Title>
-      <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr] items-start">
-        <div>
-          <section className="stage h-[400px] sm:h-[560px]"><Stage camera={{ position: [0, 10.5, 10], fov: 42 }} shadows label="3D kitchen with a robot"><Kitchen layout={l} run={run} step={step} speed={ms / 1000} playing={playing} planned={obs} onCell={cell} /></Stage>
-            {!run && <p className="absolute left-4 bottom-3 text-sm text-white/80 pointer-events-none">Click a floor square to add or remove a box</p>}</section>
-          <div className="card mt-4 flex flex-wrap items-center gap-3">
-            {run ? <><button className="btn-main" onClick={() => { if (step >= run.frames.length - 1) setStep(0); setPlaying(!playing) }}>{playing ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}{playing ? 'Pause' : 'Play'}</button><button className="btn-ghost" onClick={() => { setRun(null); setPlaying(false); setStep(0) }}><RotateCcw size={16} aria-hidden />Change the task</button><input type="range" aria-label="Simulation step" min="0" max={run.frames.length - 1} value={step} onChange={(e) => { setPlaying(false); setStep(+e.target.value) }} className="flex-1 min-w-40 accent-leaf h-11" /><label className="flex items-center gap-2 min-h-11"><input type="checkbox" className="w-5 h-5 accent-leaf" checked={fast} onChange={(e) => setFast(e.target.checked)} />Fast</label></> : <button className="btn-main" disabled={!foods.length} onClick={go}><Play size={18} aria-hidden />Start the robot</button>}
-          </div>
+    <div className="grid xl:grid-cols-[minmax(0,1fr)_410px] items-start">
+      <section className="paper relative overflow-hidden h-[74dvh] min-h-[440px] xl:h-dvh xl:sticky xl:top-0">
+        <Stage studio shadows span={9} lamp={1.6} camera={{ position: [0, 10.5, 10], fov: 36 }} label="3D kitchen with a robot"><Kitchen layout={l} run={run} step={step} speed={ms / 1000} playing={playing} planned={obs} onCell={cell} /></Stage>
+        <div className="absolute inset-x-3 bottom-3 sm:inset-x-6 sm:bottom-6 sheet px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          {run ? <><button className="btn-main" onClick={() => { if (step >= run.frames.length - 1) setStep(0); setPlaying(!playing) }}>{playing ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}{playing ? 'Pause' : 'Play'}</button><input type="range" aria-label="Simulation step" min="0" max={run.frames.length - 1} value={step} onChange={(e) => { setPlaying(false); setStep(+e.target.value) }} className="flex-1 min-w-40 accent-ink h-11" /><label className="flex items-center gap-2 min-h-11 font-medium"><input type="checkbox" className="size-5 accent-ink" checked={fast} onChange={(e) => setFast(e.target.checked)} />Fast</label><button className="btn-ghost" onClick={() => { setRun(null); setPlaying(false); setStep(0) }}>Change the task</button></> : <><button className="btn-main" disabled={!foods.length} onClick={go}>Start the robot</button><p className="text-soft flex-1 min-w-52">Click a floor tile to put a box there or take it away.</p></>}
         </div>
-        {!run ? <section className="card"><FoodPicker label="Foods to collect" value={foods} onChange={setFoods} max={5} height="max-h-[420px]" /></section> : <section className="card">
-          <dl className="grid grid-cols-4 gap-2 text-center mb-4">{[[`${count('drop')}/${run.items.length}`, 'delivered'], [count('move'), 'moves'], [count('replan'), 'replans'], [run.stats.collisions, 'collisions']].map(([v, k]) => <div key={k} className="rounded-xl bg-mist py-2 flex flex-col-reverse"><dt className="text-xs text-soft">{k}</dt><dd className="font-display font-bold text-xl">{v}</dd></div>)}</dl>
-          <h2 className="font-bold mb-2">Robot report <span className="font-normal text-soft text-sm">position ({run.frames[step].pos.join(', ')})</span></h2>
-          <ol ref={log} className="space-y-1.5 text-sm h-[420px] overflow-auto pr-1">{lines.map((x, i) => <li key={i} className="flex gap-2"><span className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ background: DOT[x.kind] }} />{x.text}</li>)}</ol></section>}
+      </section>
+      <div className="px-5 py-9 sm:px-10 xl:px-8 xl:py-14">
+        <h1>Kitchen robot</h1><p className="text-soft text-[1.05rem] leading-snug mt-3.5 mb-9">A simulated robot finds the foods for your meal. It knows the furniture, but discovers the boxes only when its sensor sees them.</p>
+        {!run ? <FoodPicker label="Foods to collect" value={foods} onChange={setFoods} max={5} height="max-h-[420px]" /> : <section>
+          <dl className="grid grid-cols-4 gap-3 mb-8 border-t-[10px] border-ink pt-3">{[[`${count('drop')}/${run.items.length}`, 'delivered'], [count('move'), 'moves'], [count('replan'), 'replans'], [run.stats.collisions, 'collisions']].map(([v, k]) => <div key={k} className="flex flex-col-reverse"><dt className="text-[.9rem] text-soft">{k}</dt><dd className="font-black text-[2.1rem] leading-none tracking-[-.05em] num">{v}</dd></div>)}</dl>
+          <h2>Robot report <span className="font-normal text-soft text-base tracking-normal">position ({run.frames[step].pos.join(', ')})</span></h2>
+          <ol ref={log} className="mt-3 text-[.95rem] h-[430px] overflow-auto border-t-[1.5px] border-ink divide-y divide-line">{lines.map((x, i) => <motion.li key={i} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35 }} className="grid grid-cols-[4.8rem_minmax(0,1fr)] gap-2 py-2"><b className={WARN.includes(x.kind) ? 'text-tomato' : ''}>{KIND[x.kind] ?? x.kind}</b><span>{x.text}</span></motion.li>)}</ol></section>}
       </div>
-    </>
+    </div>
   )
 }
